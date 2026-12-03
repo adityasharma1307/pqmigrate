@@ -368,7 +368,7 @@ positive:
       #include <oqs/kem.h>
       OQS_KEM *exchange(void) { return OQS_KEM_new(OQS_KEM_alg_ml_kem_768); }
     findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
-
+  - {id: encrypted-pkcs8, path: encrypted.key, asset: encrypted_private, findings: [{rule_id: asset.unknown.key, line: 1}]}
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
@@ -485,14 +485,6 @@ benign:
       import "crypto/rsa"
       func makeKey() { example.rsa.GenerateKey(reader, 2048) }
     findings: []
-  - id: go-shadowed-package
-    path: example.go
-    content: |
-      package main
-      import "crypto/rsa"
-      type wrapper struct{ original *rsa.PrivateKey }
-      func makeKey(rsa *wrapper) { rsa.GenerateKey(reader, 2048) }
-    findings: []
   - id: java-fake-signature
     path: Example.java
     content: |
@@ -544,7 +536,6 @@ benign:
       -----END PRIVATE KEY-----
     findings: []
   - {id: malformed-ssh, path: fake.pub, content: "ssh-ed25519 YWJj test-vector", findings: []}
-  - {id: encrypted-pkcs8, path: encrypted.key, asset: encrypted_private, findings: []}
   - id: text-algorithm-names
     path: notes.txt
     content: "RSA, Ed25519, ECDSA, DH, and DSA"
@@ -555,17 +546,94 @@ benign:
       import oqs
       example = 'oqs.Signature("ML-DSA-44")'
     findings: []
-  - id: oqs-python-draft-algorithm
-    path: example.py
-    content: |
-      import oqs
-      legacy = oqs.Signature("Dilithium3")
-    findings: []
   - id: oqs-python-unrelated-module
     path: example.py
     content: |
       import local_stub as oqs
       signer = oqs.Signature("ML-DSA-44")
+    findings: []
+  - id: liboqs-lookalike-api
+    path: example.c
+    content: |
+      #include <testing/sig.h>
+      void *stub(void) { return OQS_SIG_new("ML-DSA-65"); }
+    findings: []
+  - id: liboqs-comment
+    path: example.c
+    content: |
+      #include <oqs/oqs.h>
+      /* OQS_SIG_new(OQS_SIG_alg_ml_dsa_65); */
+    findings: []
+  - id: js-escaped-quoted-lookalike
+    path: example.js
+    content: |
+      const c = require("node:crypto");
+      const note = "c.createSign(\"RSA-SHA256\")";
+    findings: []
+  - id: python-isinstance-type-check
+    path: example.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import rsa
+      def is_rsa(key): return isinstance(key, rsa.RSAPrivateKey)
+    findings: []
+  - id: python-mock-patch-target
+    path: test_example.py
+    content: |
+      from unittest import mock
+      patcher = mock.patch("cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key")
+    findings: []
+  - id: python-random-bytes
+    path: example.py
+    content: |
+      from Crypto.Random import get_random_bytes
+      nonce = get_random_bytes(16)
+    findings: []
+  - id: js-random-uuid
+    path: example.js
+    content: |
+      const { randomUUID, getRandomValues } = require("node:crypto");
+      const id = randomUUID();
+    findings: []
+  - id: ts-type-only-import
+    path: example.ts
+    content: |
+      import type { KeyObject } from "node:crypto";
+      export function describe(key: KeyObject): string { return key.type; }
+    findings: []
+  - id: go-crypto-rand
+    path: example.go
+    content: |
+      package main
+      import "crypto/rand"
+      func nonce(b []byte) { rand.Read(b) }
+    findings: []
+  - id: readme-pem-placeholder
+    path: README.pem
+    content: |
+      -----BEGIN PRIVATE KEY-----
+      <paste your private key here>
+      -----END PRIVATE KEY-----
+    findings: []
+  - id: readme-ssh-placeholder
+    path: authorized_keys
+    content: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... you@example.com"
+    findings: []
+# Real cryptography the rule tables do not detect yet (EDGE.md E5). Not benign; tracked
+# so recall misses are not counted as benign passes.
+known_misses:
+  - id: go-shadowed-package
+    path: example.go
+    content: |
+      package main
+      import "crypto/rsa"
+      type wrapper struct{ original *rsa.PrivateKey }
+      func makeKey(rsa *wrapper) { rsa.GenerateKey(reader, 2048) }
+    findings: []
+  - id: oqs-python-draft-algorithm
+    path: example.py
+    content: |
+      import oqs
+      legacy = oqs.Signature("Dilithium3")
     findings: []
   - id: oqs-python-indirect-choice
     path: example.py
@@ -580,18 +648,6 @@ benign:
       from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
       methods = [MLDSA65PrivateKey.generate]
     findings: []
-  - id: liboqs-lookalike-api
-    path: example.c
-    content: |
-      #include <testing/sig.h>
-      void *stub(void) { return OQS_SIG_new("ML-DSA-65"); }
-    findings: []
-  - id: liboqs-comment
-    path: example.c
-    content: |
-      #include <oqs/oqs.h>
-      /* OQS_SIG_new(OQS_SIG_alg_ml_dsa_65); */
-    findings: []
   - id: liboqs-draft-macro
     path: example.c
     content: |
@@ -604,10 +660,4 @@ benign:
       #include <oqs/sig.h>
       const char *description = "ML-DSA-44";
       OQS_SIG *dynamic(const char *algorithm) { return OQS_SIG_new(algorithm); }
-    findings: []
-  - id: js-escaped-quoted-lookalike
-    path: example.js
-    content: |
-      const c = require("node:crypto");
-      const note = "c.createSign(\"RSA-SHA256\")";
     findings: []

@@ -9,6 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
+import yaml
 from click.testing import CliRunner
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
@@ -278,3 +279,36 @@ class HiddenKeyTests(unittest.TestCase):
         start = time.perf_counter()
         self.assertEqual(scan_report(self.root).findings, [])
         self.assertLess(time.perf_counter() - start, 3.0)
+
+
+class CorpusLabelTests(unittest.TestCase):
+    """E5: real crypto is never labelled benign; known misses are tracked separately."""
+
+    def test_e5_benign_floor_and_known_misses(self):
+        corpus = yaml.safe_load(
+            (Path(__file__).parent / "fixtures" / "corpus.yaml").read_text(encoding="utf-8")
+        )
+        benign = {case["id"] for case in corpus["benign"]}
+        misses = {case["id"] for case in corpus["known_misses"]}
+        positive = {case["id"] for case in corpus["positive"]}
+        self.assertGreaterEqual(len(benign), 40)
+        self.assertFalse(benign & misses or benign & positive or misses & positive)
+        self.assertIn("encrypted-pkcs8", positive)
+        self.assertEqual(
+            misses,
+            {
+                "oqs-python-draft-algorithm",
+                "liboqs-draft-macro",
+                "oqs-python-indirect-choice",
+                "liboqs-dynamic-choice",
+                "go-shadowed-package",
+                "pyca-mldsa-tooling-reference",
+            },
+        )
+        detected = 0
+        for case in corpus["known_misses"]:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                (root / case["path"]).write_text(case["content"], encoding="utf-8")
+                detected += bool(scan_report(root).findings)
+        print(f"Known misses: {len(misses)} tracked, {detected} now detected.")
