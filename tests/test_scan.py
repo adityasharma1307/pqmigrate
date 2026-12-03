@@ -1,0 +1,195 @@
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from pqmigrate.report import render_json, render_text
+from pqmigrate.rules import load_rules
+from pqmigrate.scan import scan
+from pqmigrate.scan.walker import MAX_FILE_BYTES, walk
+from test_corpus import assets
+
+PYTHON_RSA = b"""from cryptography.hazmat.primitives.asymmetric import rsa
+rsa.generate_private_key(key_size=2048, public_exponent=65537)
+"""
+
+_HAS_CLICK = importlib.util.find_spec("click") is not None
+
+
+class ScanTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def write(self, name: str, data: bytes) -> Path:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_skip_vendor_binary_and_archives(self):
+        self.write(".git/repo.py", PYTHON_RSA)
+        self.write("sub/node_modules/repo.py", PYTHON_RSA)
+        self.write("large.bin", b"\0" * (MAX_FILE_BYTES + 1))
+        self.write("large.py", PYTHON_RSA + b"#" * MAX_FILE_BYTES)
+        self.write("binary.py", b"\0" + PYTHON_RSA)
+        self.write("sub/source.py", PYTHON_RSA)
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as zipped:
+            zipped.writestr("../outside.py", PYTHON_RSA)
+        self.write("archive.zip", archive.getvalue())
+
+        self.assertEqual(
+            [file for file, _ in walk(self.root)], ["archive.zip", "binary.py", "sub/source.py"]
+        )
+        self.assertEqual([item.location.path for item in scan(self.root)], ["sub/source.py"])
+
+    def test_regular_file_boundary(self):
+        at_limit = self.write("exactly.bin", b"\0" * MAX_FILE_BYTES)
+        self.assertEqual([(name, len(data)) for name, data in walk(at_limit)], [
+            ("exactly.bin", MAX_FILE_BYTES)
+        ])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFOs are not supported")
+    def test_ignores_fifo(self):
+        os.mkfifo(self.root / "blocking.py")
+        self.assertEqual(list(walk(self.root)), [])
+
+    def test_ignores_symlinks_including_direct_input(self):
+        real = self.write("outside/key.py", PYTHON_RSA)
+        target = self.root / "target"
+        target.mkdir()
+        try:
+            (target / "loop").symlink_to(target, target_is_directory=True)
+            (target / "escaped").symlink_to(real.parent, target_is_directory=True)
+            (target / "file.py").symlink_to(real)
+            (target / "broken.py").symlink_to(real.parent / "missing")
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"Symlinks not available on this runner: {error}")
+        self.assertEqual(scan(target), [])
+        self.assertEqual(scan(target / "file.py"), [])
+        self.assertEqual(scan(target / "escaped"), [])
+
+    def test_scan_does_not_execute_import_or_connect(self):
+        marker = self.root / "executed"
+        payload = f"open({str(marker)!r}, 'w').close()\n".encode()
+        self.write("malicious.py", payload)
+        self.write("src.py", b"import malicious\n" + payload + PYTHON_RSA)
+        with (
+            patch("socket.socket.connect", side_effect=AssertionError("unexpected network")),
+            patch("socket.getaddrinfo", side_effect=AssertionError("unexpected DNS")),
+            patch.dict("sys.modules", {"malicious": None}),
+        ):
+            findings = scan(self.root)
+        self.assertFalse(marker.exists())
+        self.assertEqual([item.location.path for item in findings], ["src.py"])
+
+    def test_findings_use_relative_paths_and_stable_ids(self):
+        path = self.write("inner/key.py", PYTHON_RSA)
+        first = scan(self.root)
+        self.assertEqual(first, scan(self.root))
+        self.assertEqual(first[0].location.path, "inner/key.py")
+        self.assertEqual(scan(path)[0].location.path, "key.py")
+        self.assertNotEqual(first[0].id, scan(path)[0].id)
+
+    def test_python_scope_and_encoding(self):
+        path = self.write(
+            "scope.py",
+            b"# coding: latin-1\n# caf\xe9\n"
+            b"from cryptography.hazmat.primitives.asymmetric import rsa\n"
+            b"def mock(rsa):\n    rsa.generate_private_key()\n"
+            b"def actual():\n    return rsa.generate_private_key(65537, 2048)\n",
+        )
+        self.assertEqual([item.location.line for item in scan(path)], [7])
+
+    def test_bundle_and_report_redaction(self):
+        sample = assets()
+        path = self.write(
+            "chain.pem", sample["rsa_private"] + sample["cert_pem"] + sample["ec_public"]
+        )
+        self.write("key.pub", sample["ssh_authorized"])
+        self.write("der.cer", sample["cert_der"])
+        self.write("source.py", PYTHON_RSA.rstrip() + b"  # source-secret\n")
+        self.assertEqual(len(scan(path)), 3)
+        findings = scan(self.root)
+        text = render_text(findings)
+        encoded = render_json(findings)
+        parsed = json.loads(encoded)
+        self.assertEqual(len(parsed["findings"]), 6)
+        self.assertEqual(
+            {item["certificate_signature_algorithm"] for item in parsed["findings"]
+             if item["evidence_kind"] == "x509_certificate"},
+            {"RSA-SHA256"},
+        )
+        der = next(item for item in findings if item.location.path == "der.cer")
+        self.assertEqual(der.algorithm, "EC")
+        self.assertEqual(der.certificate_signature_algorithm, "RSA-SHA256")
+        self.assertIn("expires 2030-01-02T00:00:00Z", text)
+        for secret in (
+            "-----BEGIN",
+            sample["rsa_private"].splitlines()[1].decode(),
+            sample["ssh_public"].split()[1].decode(),
+            "certificate-subject-secret", "option-secret", "comment-secret", "source-secret",
+        ):
+            self.assertNotIn(secret, text)
+            self.assertNotIn(secret, encoded)
+
+    @unittest.skipIf(os.name == "nt", "Windows does not support control characters in names")
+    def test_control_sequences_are_not_emitted(self):
+        self.write("unsafe\x1b[31m\n.py", PYTHON_RSA)
+        output = render_text(scan(self.root))
+        self.assertNotIn("\x1b", output)
+        self.assertIn("unsafe", output)
+
+    def test_adversarial_minified_file_finishes(self):
+        source = b"const c=require('node:crypto');" + b";a()" * 1_000_000 + b"/*"
+        source = source.ljust(MAX_FILE_BYTES, b"*")
+        path = self.write("bundle.js", source)
+        result = subprocess.run(
+            [sys.executable, "-c", (
+                "import sys; from pathlib import Path; from pqmigrate.scan import scan; "
+                "assert scan(Path(sys.argv[1])) == []"
+            ), str(path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_bundle_rules_are_cited(self):
+        rules = load_rules()
+        self.assertLessEqual(
+            {"nist-fips-203", "nist-fips-204", "nist-fips-205", "nist-ir-8547", "cnsa-2.0"},
+            rules.sources.keys(),
+        )
+        source_ids = {source for rule in rules.assets.values() for source in rule.profile.source_ids}
+        self.assertTrue(source_ids)
+        self.assertLessEqual(source_ids, rules.sources.keys())
+
+    @unittest.skipUnless(_HAS_CLICK, "Click is not available in the local test environment")
+    def test_cli_json_text_and_missing_input(self):
+        path = self.write("source.py", PYTHON_RSA)
+        args = [sys.executable, "-m", "pqmigrate.cli", "scan"]
+        result = subprocess.run(
+            [*args, str(path), "--format", "json"], capture_output=True, check=True
+        )
+        output = json.loads(result.stdout)
+        self.assertEqual(output["findings"][0]["algorithm"], "RSA")
+        self.assertEqual(output["sources"]["nist-fips-203"]["published"], "2024-08-13")
+        self.assertEqual(result.stderr, b"")
+        text = subprocess.run([*args, str(path)], capture_output=True, check=True)
+        self.assertIn(b"1 finding.", text.stdout)
+        missing = subprocess.run(
+            [*args, str(self.root / "absent")], capture_output=True, check=False
+        )
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn(b"does not exist", missing.stderr)

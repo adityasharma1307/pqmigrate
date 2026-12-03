@@ -1,0 +1,105 @@
+"""Extract calls bound to imports using Python's AST without importing the file."""
+
+import ast
+import warnings
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+_SCOPES = (*_FUNCTIONS, ast.ClassDef, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+@dataclass
+class _Scope:
+    parent: "_Scope | None" = None
+    names: dict[str, str | None] = field(default_factory=dict)
+    class_body: bool = False
+
+    def bind(self, name: str, target: str | None = None) -> None:
+        self.names[name] = target if self.names.get(name, target) == target else None
+
+    def resolve(self, name: str) -> str | None:
+        scope: _Scope | None = self
+        while scope is not None:
+            if name in scope.names:
+                return scope.names[name]
+            scope = scope.parent
+        return None
+
+
+def _record_binding(node: ast.AST, scope: _Scope) -> None:
+    if isinstance(node, ast.Import):
+        for item in node.names:
+            root = item.name.split(".", 1)[0]
+            scope.bind(item.asname or root, item.name if item.asname else root)
+    elif isinstance(node, ast.ImportFrom):
+        for item in node.names:
+            if item.name != "*":
+                target = f"{node.module}.{item.name}" if not node.level and node.module else None
+                scope.bind(item.asname or item.name, target)
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        scope.bind(node.id)
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        scope.bind(node.name)
+    elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar, ast.MatchMapping)):
+        name = node.rest if isinstance(node, ast.MatchMapping) else node.name
+        if name:
+            scope.bind(name)
+    elif isinstance(node, (ast.Global, ast.Nonlocal)):
+        for name in node.names:
+            scope.bind(name)
+
+
+def _scoped_children(node: ast.AST, parent: _Scope) -> Iterator[tuple[ast.AST, _Scope]]:
+    if not isinstance(node, _SCOPES):
+        yield from ((child, parent) for child in ast.iter_child_nodes(node))
+        return
+    outer = parent.parent if parent.class_body else parent
+    inner = _Scope(outer, class_body=isinstance(node, ast.ClassDef))
+    if isinstance(node, _FUNCTIONS):
+        args = node.args
+        named = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
+        for arg in named:
+            if arg is not None:
+                inner.bind(arg.arg)
+        yield args, parent
+    for key, value in ast.iter_fields(node):
+        if key == "args":
+            continue
+        scope = parent if key in {"decorator_list", "bases", "keywords", "returns"} else inner
+        if isinstance(value, ast.AST):
+            yield value, scope
+        elif isinstance(value, list):
+            yield from ((child, scope) for child in value if isinstance(child, ast.AST))
+
+
+def _symbol(expr: ast.AST, scope: _Scope) -> str | None:
+    attrs = []
+    while isinstance(expr, ast.Attribute):
+        attrs.append(expr.attr)
+        expr = expr.value
+    if isinstance(expr, ast.Name) and (root := scope.resolve(expr.id)) is not None:
+        return ".".join([root, *reversed(attrs)])
+    return None
+
+
+def calls(source: str) -> Iterator[tuple[str, int, int]]:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            warnings.simplefilter("ignore", DeprecationWarning)
+            tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return
+
+    pending: list[tuple[ast.AST, _Scope]] = [(tree, _Scope())]
+    visited_calls: list[tuple[ast.Call, _Scope]] = []
+    while pending:
+        node, scope = pending.pop()
+        _record_binding(node, scope)
+        if isinstance(node, ast.Call):
+            visited_calls.append((node, scope))
+        pending.extend(_scoped_children(node, scope))
+    for node, scope in visited_calls:
+        if (symbol := _symbol(node.func, scope)) is not None:
+            yield symbol, node.lineno, node.col_offset

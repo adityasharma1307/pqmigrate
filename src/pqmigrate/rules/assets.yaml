@@ -1,0 +1,23 @@
+# A bare RSA or generic EC key does not establish a signing or encryption use.
+- {id: asset.rsa.key, algorithm: RSA, family: key, profile: inspect}
+- {id: asset.ec.key, algorithm: EC, family: key, profile: inspect}
+- {id: asset.dsa.key, algorithm: DSA, family: key, profile: signature}
+- {id: asset.ed25519.key, algorithm: Ed25519, family: key, profile: signature}
+- {id: asset.ed448.key, algorithm: Ed448, family: key, profile: signature}
+- {id: asset.dh.key, algorithm: DH, family: key, profile: agreement}
+- {id: asset.x25519.key, algorithm: X25519, family: key, profile: agreement}
+- {id: asset.x448.key, algorithm: X448, family: key, profile: agreement}
+- {id: asset.ml-kem.key, algorithm: ML-KEM, family: key, profile: ml-kem}
+- {id: asset.ml-dsa.key, algorithm: ML-DSA, family: key, profile: ml-dsa}
+- {id: asset.ml-dsa-ed25519.key, algorithm: ML-DSA-44 + Ed25519, family: key, profile: hybrid-signature}
+- {id: asset.rsa.cert, algorithm: RSA, family: cert, profile: certificate}
+- {id: asset.ec.cert, algorithm: EC, family: cert, profile: certificate}
+- {id: asset.dsa.cert, algorithm: DSA, family: cert, profile: certificate}
+- {id: asset.ed25519.cert, algorithm: Ed25519, family: cert, profile: certificate}
+- {id: asset.ed448.cert, algorithm: Ed448, family: cert, profile: certificate}
+- {id: asset.dh.cert, algorithm: DH, family: cert, profile: agreement}
+- {id: asset.x25519.cert, algorithm: X25519, family: cert, profile: agreement}
+- {id: asset.x448.cert, algorithm: X448, family: cert, profile: agreement}
+- {id: asset.ml-dsa.cert, algorithm: ML-DSA, family: cert, profile: unknown}
+- {id: asset.ml-kem.cert, algorithm: ML-KEM, family: cert, profile: unknown}
+- {id: asset.unknown.cert, algorithm: Unknown, family: cert, profile: unknown}

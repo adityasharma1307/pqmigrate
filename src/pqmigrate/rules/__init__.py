@@ -1,0 +1,153 @@
+"""Load and validate rule tables shipped with the package."""
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import date
+from functools import lru_cache
+from importlib.resources import files
+from typing import get_args
+
+import yaml
+
+from pqmigrate.model import (
+    Confidence,
+    EvidenceKind,
+    Family,
+    Finding,
+    Lane,
+    Location,
+    QuantumStatus,
+    Severity,
+)
+
+
+@dataclass(frozen=True)
+class Source:
+    title: str
+    published: str
+    url: str
+    scope: str | None = None
+    timeline: str | None = None
+
+
+@dataclass(frozen=True)
+class Profile:
+    severity: Severity
+    quantum_status: QuantumStatus
+    source_ids: tuple[str, ...]
+    lane: Lane | None = None
+    fix: str | None = None
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    algorithm: str
+    family: Family
+    profile: Profile
+
+    def finding(
+        self,
+        path: str,
+        line: int | None,
+        position: int,
+        evidence: EvidenceKind,
+        *,
+        key_size_bits: int | None = None,
+        expires_at: str | None = None,
+        certificate_signature_algorithm: str | None = None,
+        confidence: Confidence = "high",
+    ) -> Finding:
+        identity = f"{self.id}\0{path}\0{line}\0{position}".encode("utf-8", "surrogatepass")
+        return Finding(
+            id=hashlib.sha256(identity).hexdigest(),
+            rule_id=self.id,
+            algorithm=self.algorithm,
+            family=self.family,
+            lane=self.profile.lane,
+            severity=self.profile.severity,
+            quantum_status=self.profile.quantum_status,
+            location=Location(path, line),
+            confidence=confidence,
+            evidence_kind=evidence,
+            fix=self.profile.fix,
+            source_ids=self.profile.source_ids,
+            key_size_bits=key_size_bits,
+            expires_at=expires_at,
+            certificate_signature_algorithm=certificate_signature_algorithm,
+        )
+
+
+@dataclass(frozen=True)
+class Match:
+    rule: Rule
+    argument: re.Pattern[str] | None = None
+    member: bool = False
+
+
+@dataclass(frozen=True)
+class RuleTable:
+    sources: dict[str, Source]
+    code: dict[str, dict[str, list[Match]]]
+    assets: dict[tuple[str, Family], Rule]
+
+
+@lru_cache(maxsize=1)
+def load_rules() -> RuleTable:
+    root = files(__package__)
+    sources = {
+        key: Source(**row)
+        for key, row in yaml.safe_load(root.joinpath("sources.yaml").read_text("utf-8")).items()
+    }
+    for key, source in sources.items():
+        if not source.url.startswith("https://") or date.fromisoformat(
+            source.published
+        ).isoformat() != source.published:
+            raise ValueError(f"Invalid citation: {key}")
+
+    profiles = {}
+    for key, row in yaml.safe_load(root.joinpath("profiles.yaml").read_text("utf-8")).items():
+        source_ids = tuple(row["source_ids"])
+        if not source_ids or not set(source_ids) <= sources.keys():
+            raise ValueError(f"Invalid source IDs for profile: {key}")
+        profile = Profile(**{**row, "source_ids": source_ids})
+        if (
+            profile.severity not in get_args(Severity)
+            or profile.quantum_status not in get_args(QuantumStatus)
+            or (profile.lane is not None and profile.lane not in get_args(Lane))
+        ):
+            raise ValueError(f"Invalid classification for profile: {key}")
+        profiles[key] = profile
+
+    code: dict[str, dict[str, list[Match]]] = {}
+    assets: dict[tuple[str, Family], Rule] = {}
+    ids = set()
+    for file in sorted(root.iterdir(), key=lambda entry: entry.name):
+        if not file.name.endswith(".yaml") or file.name in {"sources.yaml", "profiles.yaml"}:
+            continue
+        for row in yaml.safe_load(file.read_text("utf-8")):
+            rule = Rule(row["id"], row["algorithm"], row["family"], profiles[row["profile"]])
+            if rule.id in ids or rule.family not in get_args(Family):
+                raise ValueError(f"Duplicate or invalid rule: {rule.id}")
+            ids.add(rule.id)
+            if "matches" not in row:
+                asset = (rule.algorithm, rule.family)
+                if rule.family not in {"key", "cert"} or asset in assets:
+                    raise ValueError(f"Duplicate or invalid asset rule: {rule.id}")
+                assets[asset] = rule
+                continue
+            for language, entries in row["matches"].items():
+                if language not in {"python", "javascript", "go", "java"} or not entries:
+                    raise ValueError(f"Invalid language matches for rule: {rule.id}")
+                symbols = code.setdefault(language, {})
+                for entry in entries:
+                    if isinstance(entry, str):
+                        symbols.setdefault(entry, []).append(Match(rule))
+                        continue
+                    argument = re.compile(entry["argument"]) if "argument" in entry else None
+                    for symbol in entry["symbols"]:
+                        symbols.setdefault(symbol, []).append(
+                            Match(rule, argument, entry.get("member", False))
+                        )
+    return RuleTable(sources, code, assets)

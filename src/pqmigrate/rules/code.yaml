@@ -1,0 +1,198 @@
+- id: source.rsa.key
+  algorithm: RSA
+  family: key
+  profile: inspect
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key, Crypto.PublicKey.RSA.generate]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: '(?:rsa|rsa-pss)'}
+    go: [crypto/rsa.GenerateKey, crypto/rsa.GenerateMultiPrimeKey]
+    java:
+      - {symbols: [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:RSA|RSASSA-PSS)'}
+- id: source.rsa.signature
+  algorithm: RSA
+  family: signature
+  profile: signature
+  matches:
+    python: [Crypto.Signature.pkcs1_15.new, Crypto.Signature.pss.new]
+    javascript:
+      - {symbols: [node.crypto.createSign, node.crypto.createVerify], argument: '(?i:RSA-(?:SHA(?:1|224|256|384|512)|MD5))'}
+      - {symbols: &webcrypto [webcrypto.subtle.generateKey, webcrypto.subtle.importKey, webcrypto.subtle.sign, webcrypto.subtle.verify, webcrypto.subtle.deriveBits, webcrypto.subtle.deriveKey, webcrypto.subtle.encrypt, webcrypto.subtle.decrypt], argument: '(?i:RSASSA-PKCS1-v1_5|RSA-PSS)'}
+    go: [crypto/rsa.SignPKCS1v15, crypto/rsa.VerifyPKCS1v15, crypto/rsa.SignPSS, crypto/rsa.VerifyPSS]
+    java:
+      - {symbols: &java_signature [java.security.Signature.getInstance], argument: '(?i:(?:MD[25]|SHA(?:1|224|256|384|512|512/224|512/256)|SHA3-(?:224|256|384|512))withRSA|RSASSA-PSS)'}
+- id: source.rsa.encryption
+  algorithm: RSA
+  family: cipher
+  profile: confidentiality
+  matches:
+    python: [Crypto.Cipher.PKCS1_OAEP.new, Crypto.Cipher.PKCS1_v1_5.new]
+    javascript:
+      - {symbols: *webcrypto, argument: '(?i:RSA-OAEP)'}
+    go: [crypto/rsa.EncryptOAEP, crypto/rsa.DecryptOAEP, crypto/rsa.EncryptPKCS1v15, crypto/rsa.DecryptPKCS1v15, crypto/rsa.DecryptPKCS1v15SessionKey]
+    java:
+      - {symbols: [javax.crypto.Cipher.getInstance], argument: '(?i:RSA(?:/(?:ECB|NONE)/(?:NoPadding|PKCS1Padding|OAEPPadding|OAEPWithSHA-(?:1|224|256|384|512)AndMGF1Padding))?)'}
+- id: source.ec.key
+  algorithm: EC
+  family: key
+  profile: inspect
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.ec.generate_private_key, cryptography.hazmat.primitives.asymmetric.ec.derive_private_key, Crypto.PublicKey.ECC.generate]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ec'}
+    java:
+      - {symbols: &java_key [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:EC)'}
+- id: source.ecdsa
+  algorithm: ECDSA
+  family: signature
+  profile: signature
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.ec.ECDSA, ecdsa.SigningKey.generate, ecdsa.VerifyingKey.from_string]
+    javascript:
+      - {symbols: *webcrypto, argument: '(?i:ECDSA)'}
+    go: [crypto/ecdsa.GenerateKey, crypto/ecdsa.Sign, crypto/ecdsa.SignASN1, crypto/ecdsa.Verify, crypto/ecdsa.VerifyASN1]
+    java:
+      - {symbols: *java_signature, argument: '(?i:(?:NONE|SHA(?:1|224|256|384|512)|SHA3-(?:224|256|384|512))withECDSA(?:inP1363Format)?)'}
+- id: source.ecdh
+  algorithm: ECDH
+  family: kex
+  profile: agreement
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.ec.ECDH]
+    javascript:
+      - node.crypto.createECDH
+      - {symbols: *webcrypto, argument: '(?i:ECDH)'}
+    go: [crypto/ecdh.P256, crypto/ecdh.P384, crypto/ecdh.P521]
+    java:
+      - {symbols: &java_agreement [javax.crypto.KeyAgreement.getInstance], argument: '(?i:ECDH)'}
+- id: source.ed25519
+  algorithm: Ed25519
+  family: signature
+  profile: signature
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PublicKey.from_public_bytes]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ed25519'}
+      - {symbols: *webcrypto, argument: '(?i:Ed25519)'}
+    go: [crypto/ed25519.GenerateKey, crypto/ed25519.NewKeyFromSeed, crypto/ed25519.Sign, crypto/ed25519.Verify, crypto/ed25519.VerifyWithOptions]
+    java:
+      - {symbols: [java.security.Signature.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:Ed25519)'}
+- id: source.ed448
+  algorithm: Ed448
+  family: signature
+  profile: signature
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.ed448.Ed448PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.ed448.Ed448PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.ed448.Ed448PublicKey.from_public_bytes]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ed448'}
+      - {symbols: *webcrypto, argument: '(?i:Ed448)'}
+    java:
+      - {symbols: [java.security.Signature.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:Ed448)'}
+- id: source.x25519
+  algorithm: X25519
+  family: kex
+  profile: agreement
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.x25519.X25519PublicKey.from_public_bytes]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'x25519'}
+      - {symbols: *webcrypto, argument: '(?i:X25519)'}
+    go: [crypto/ecdh.X25519, golang.org/x/crypto/curve25519.X25519, golang.org/x/crypto/curve25519.ScalarMult, golang.org/x/crypto/curve25519.ScalarBaseMult]
+    java:
+      - {symbols: [javax.crypto.KeyAgreement.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:X25519)'}
+- id: source.x448
+  algorithm: X448
+  family: kex
+  profile: agreement
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.x448.X448PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.x448.X448PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.x448.X448PublicKey.from_public_bytes]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'x448'}
+      - {symbols: *webcrypto, argument: '(?i:X448)'}
+    java:
+      - {symbols: [javax.crypto.KeyAgreement.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:X448)'}
+- id: source.dh
+  algorithm: DH
+  family: kex
+  profile: agreement
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.dh.generate_parameters, cryptography.hazmat.primitives.asymmetric.dh.DHParameterNumbers]
+    javascript:
+      - node.crypto.createDiffieHellman
+      - node.crypto.getDiffieHellman
+      - node.crypto.createDiffieHellmanGroup
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'dh'}
+    java:
+      - {symbols: [javax.crypto.KeyAgreement.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:DH|DiffieHellman)'}
+- id: source.dsa
+  algorithm: DSA
+  family: signature
+  profile: signature
+  matches:
+    python: [cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key, cryptography.hazmat.primitives.asymmetric.dsa.generate_parameters, Crypto.PublicKey.DSA.generate]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'dsa'}
+    go: [crypto/dsa.GenerateKey, crypto/dsa.GenerateParameters, crypto/dsa.Sign, crypto/dsa.Verify]
+    java:
+      - {symbols: *java_signature, argument: '(?i:DSA|(?:NONE|SHA(?:1|224|256|384|512)|SHA3-(?:224|256|384|512))withDSA(?:inP1363Format)?)'}
+      - {symbols: *java_key, argument: '(?i:DSA)'}
+- id: source.aes
+  algorithm: AES
+  family: cipher
+  profile: symmetric
+  matches:
+    python: [cryptography.hazmat.primitives.ciphers.algorithms.AES, cryptography.hazmat.primitives.ciphers.aead.AESGCM, Crypto.Cipher.AES.new]
+    javascript:
+      - {symbols: [node.crypto.createCipheriv, node.crypto.createDecipheriv], argument: '(?i:aes-(?:128|192|256)-(?:cbc|ccm|cfb|ctr|ecb|gcm|ofb|ocb|xts))'}
+      - {symbols: *webcrypto, argument: '(?i:AES-(?:CBC|CTR|GCM|KW))'}
+    go: [crypto/aes.NewCipher]
+    java:
+      - {symbols: [javax.crypto.Cipher.getInstance], argument: '(?i:AES(?:/(?:CBC|CTR|ECB|GCM|CFB|OFB)/(?:NoPadding|PKCS5Padding))?)'}
+- id: source.sha256
+  algorithm: SHA-256
+  family: hash
+  profile: symmetric
+  matches:
+    python: [hashlib.sha256, cryptography.hazmat.primitives.hashes.SHA256]
+    javascript:
+      - {symbols: [node.crypto.createHash, webcrypto.subtle.digest], argument: '(?i:sha-?256)'}
+    go: [crypto/sha256.New, crypto/sha256.Sum256]
+    java:
+      - {symbols: [java.security.MessageDigest.getInstance], argument: '(?i:SHA-?256)'}
+- id: source.ml-kem
+  algorithm: ML-KEM
+  family: kex
+  profile: ml-kem
+  matches:
+    python: [pqcrypto.kem.ml_kem_512.generate_keypair, pqcrypto.kem.ml_kem_768.generate_keypair, pqcrypto.kem.ml_kem_1024.generate_keypair]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ml-kem-(?:512|768|1024)'}
+    go: [crypto/mlkem.GenerateKey768, crypto/mlkem.GenerateKey1024, crypto/mlkem.NewDecapsulationKey768, crypto/mlkem.NewDecapsulationKey1024, crypto/mlkem.NewEncapsulationKey768, crypto/mlkem.NewEncapsulationKey1024]
+    java:
+      - {symbols: [javax.crypto.KEM.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:ML-KEM(?:-512|-768|-1024)?)'}
+- id: source.ml-dsa
+  algorithm: ML-DSA
+  family: signature
+  profile: ml-dsa
+  matches:
+    python: [pqcrypto.sign.ml_dsa_44.generate_keypair, pqcrypto.sign.ml_dsa_65.generate_keypair, pqcrypto.sign.ml_dsa_87.generate_keypair]
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ml-dsa-(?:44|65|87)'}
+    java:
+      - {symbols: [java.security.Signature.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:ML-DSA(?:-44|-65|-87)?)'}
+- id: source.slh-dsa
+  algorithm: SLH-DSA
+  family: signature
+  profile: slh-dsa
+  matches:
+    javascript:
+      - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'slh-dsa-(?:sha2|shake)-(?:128|192|256)[fs]'}
+    java:
+      - {symbols: [java.security.Signature.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:SLH-DSA(?:-(?:SHA2|SHAKE)-(?:128|192|256)[fs])?)'}
+- id: source.x25519-ml-kem
+  algorithm: X25519MLKEM768
+  family: kex
+  profile: hybrid
+  matches:
+    go:
+      - {symbols: [crypto/tls.X25519MLKEM768], member: true}

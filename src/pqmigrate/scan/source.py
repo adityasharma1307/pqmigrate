@@ -1,0 +1,136 @@
+"""Match calls and imported members against the bundled rule table."""
+
+import io
+import tokenize as python_tokenize
+from collections.abc import Iterator
+from pathlib import PurePath
+
+from pqmigrate.model import Finding
+from pqmigrate.rules import Match, RuleTable
+from pqmigrate.scan.bindings import go_bindings, is_crypto_require, java_bindings, javascript_bindings
+from pqmigrate.scan.python import calls
+from pqmigrate.scan.tokens import Token, dotted, tokenize
+
+_LANGUAGES = {
+    ".py": "python",
+    ".pyi": "python",
+    ".js": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
+    ".jsx": "javascript",
+    ".ts": "javascript",
+    ".mts": "javascript",
+    ".cts": "javascript",
+    ".tsx": "javascript",
+    ".go": "go",
+    ".java": "java",
+}
+_WEB_PREFIXES = ("globalThis.crypto.", "node.crypto.webcrypto.")
+_OBJECT_END = {"(", "[", "{"}
+
+
+def _literal_argument(tokens: list[Token], index: int, javascript: bool) -> str | None:
+    if index + 1 >= len(tokens):
+        return None
+    token = tokens[index]
+    if tokens[index + 1].text in {",", ")"}:
+        if (javascript or token.text.startswith('"')) and len(token.text) <= 128:
+            return token.literal
+    if not javascript or token.text != "{":
+        return None
+    stop = min(index + 128, len(tokens) - 2)
+    depth = 1
+    result = None
+    for i in range(index + 1, stop):
+        text = tokens[i].text
+        if text in _OBJECT_END:
+            depth += 1
+        elif text in {")", "]", "}"}:
+            depth -= 1
+            if not depth:
+                return result if tokens[i + 1].text in {",", ")"} else None
+        elif depth == 1 and tokens[i - 1].text in {"{", ","}:
+            if text == "." or text == "[":
+                return None
+            if (text == "name" or tokens[i].literal == "name") and tokens[i + 1].text == ":":
+                value = tokens[i + 2]
+                if i + 3 < len(tokens) and tokens[i + 3].text in {",", "}"} and len(value.text) <= 128:
+                    result = value.literal
+                else:
+                    result = None
+    return None
+
+
+def _resolved(
+    tokens: list[Token], index: int, language: str, aliases: dict[str, str]
+) -> tuple[str, int]:
+    symbol, end = dotted(tokens, index)
+    root, separator, member = symbol.partition(".")
+    target = aliases.get(root)
+    if target:
+        symbol = target + separator + member
+    elif language != "java" or target is not None:
+        return "", end
+    if language == "javascript":
+        if target == "require" and is_crypto_require(tokens, index):
+            start = index + 5
+            if start < len(tokens) and tokens[start - 1].text == "." and tokens[start].kind == "name":
+                member, end = dotted(tokens, start)
+                symbol = f"node.crypto.{member}"
+        for prefix in _WEB_PREFIXES:
+            if symbol.startswith(prefix):
+                symbol = "webcrypto." + symbol[len(prefix) :]
+                break
+    return symbol, end
+
+
+def _token_findings(
+    text: str, language: str, path: str, matches: dict[str, list[Match]]
+) -> Iterator[Finding]:
+    tokens = tokenize(text, language)
+    if language == "javascript":
+        aliases = javascript_bindings(tokens)
+    elif language == "go":
+        aliases = go_bindings(tokens)
+    else:
+        aliases = java_bindings(tokens, matches)
+
+    for index, token in enumerate(tokens):
+        if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
+            continue
+        symbol, end = _resolved(tokens, index, language, aliases)
+        if symbol not in matches:
+            continue
+        is_call = end < len(tokens) and tokens[end].text == "("
+        argument = None
+        if is_call and any(match.argument is not None for match in matches[symbol]):
+            argument = _literal_argument(tokens, end + 1, language == "javascript")
+        for match in matches[symbol]:
+            if not match.member and not is_call:
+                continue
+            if match.argument is not None and (
+                argument is None or match.argument.fullmatch(argument) is None
+            ):
+                continue
+            yield match.rule.finding(path, token.line, token.position, "source", confidence="medium")
+
+
+def detect_source(data: bytes, path: str, rules: RuleTable) -> Iterator[Finding]:
+    language = _LANGUAGES.get(PurePath(path).suffix.lower())
+    if language is None or b"\0" in data:
+        return
+    try:
+        encoding = "utf-8-sig"
+        if language == "python":
+            encoding, _ = python_tokenize.detect_encoding(io.BytesIO(data).readline)
+        text = data.decode(encoding)
+    except (UnicodeError, SyntaxError, LookupError):
+        return
+
+    matches = rules.code[language]
+    if language == "python":
+        for symbol, line, position in calls(text):
+            for match in matches.get(symbol, ()):
+                yield match.rule.finding(path, line, position, "source")
+    else:
+        yield from _token_findings(text, language, path, matches)
