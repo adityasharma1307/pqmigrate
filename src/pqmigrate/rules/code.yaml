@@ -160,7 +160,7 @@
 - id: source.sha256
   algorithm: SHA-256
   family: hash
-  profile: symmetric
+  profile: hash-digest
   matches:
     python: [hashlib.sha256, cryptography.hazmat.primitives.hashes.SHA256]
     javascript:
