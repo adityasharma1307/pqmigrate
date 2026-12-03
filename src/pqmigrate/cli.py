@@ -59,8 +59,10 @@ def scan_command(
 
 
 from pqmigrate.cli_plan import plan_command  # noqa: E402
+from pqmigrate.cli_sign import sign_command, verify_command  # noqa: E402
 
-cli.add_command(plan_command)
+for _command in (plan_command, sign_command, verify_command):
+    cli.add_command(_command)
 
 
 def main() -> None:
