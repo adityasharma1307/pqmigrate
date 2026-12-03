@@ -33,7 +33,14 @@ class ConfigCorpusTests(unittest.TestCase):
                     | ({"key_size_bits": item.key_size_bits} if item.key_size_bits else {})
                     for item in findings
                 ]
-                self.assertEqual(actual, case["findings"])
+                expected = [
+                    {key: value for key, value in row.items() if key != "confidence"}
+                    for row in case["findings"]
+                ]
+                self.assertEqual(actual, expected)
+                for item, row in zip(findings, case["findings"], strict=True):
+                    if "confidence" in row:
+                        self.assertEqual(item.confidence, row["confidence"])
                 for item in findings:
                     self.assertEqual(item.location.path, case["path"])
                     self.assertIsNone(item.location.snippet)

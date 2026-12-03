@@ -10,7 +10,9 @@ positive:
     path: sshd_config
     content: |
       KexAlgorithms mlkem768x25519-sha256,curve25519-sha256
-    findings: [{rule_id: config.ssh.kex.mlkem768x25519, line: 1}]
+    findings:
+      - {rule_id: config.ssh.kex.ecdh, line: 1}
+      - {rule_id: config.ssh.kex.mlkem768x25519, line: 1}
   - id: sshd-host-keys
     path: etc/ssh/sshd_config
     content: |
@@ -50,7 +52,9 @@ positive:
     path: sites-enabled/site.conf
     content: |
       ssl_conf_command Groups X25519MLKEM768:X25519;
-    findings: [{rule_id: config.tls.groups.hybrid, line: 1}]
+    findings:
+      - {rule_id: config.tls.groups.ecdh, line: 1}
+      - {rule_id: config.tls.groups.hybrid, line: 1}
   - id: apache-curves-and-ffdhe
     path: conf.d/ssl.conf
     content: |
@@ -74,7 +78,9 @@ positive:
     content: |
       [ system_default_sect ]
       Groups = ?X25519MLKEM768 / X25519
-    findings: [{rule_id: config.tls.groups.hybrid, line: 2}]
+    findings:
+      - {rule_id: config.tls.groups.ecdh, line: 2}
+      - {rule_id: config.tls.groups.hybrid, line: 2}
   - id: openssl-pure-mlkem
     path: etc/ssl/openssl.cnf
     content: |
@@ -115,6 +121,80 @@ positive:
       [tag]
           gpgSign
     findings: [{rule_id: config.git.x509, line: 4}]
+  - id: sshd-kex-classical-then-hybrid
+    path: sshd_config
+    content: |
+      KexAlgorithms diffie-hellman-group1-sha1,mlkem768x25519-sha256
+    findings:
+      - {rule_id: config.ssh.kex.dh, line: 1}
+      - {rule_id: config.ssh.kex.mlkem768x25519, line: 1}
+  - id: sshd-kex-hybrid-then-classical
+    path: sshd_config
+    content: |
+      KexAlgorithms mlkem768x25519-sha256,diffie-hellman-group1-sha1
+    findings:
+      - {rule_id: config.ssh.kex.dh, line: 1}
+      - {rule_id: config.ssh.kex.mlkem768x25519, line: 1}
+  - id: ssh-config-kex-classical-then-hybrid
+    path: ssh_config
+    content: |
+      Host *
+        KexAlgorithms ecdh-sha2-nistp256,mlkem768x25519-sha256
+    findings:
+      - {rule_id: config.ssh.kex.ecdh, line: 2}
+      - {rule_id: config.ssh.kex.mlkem768x25519, line: 2}
+  - id: ssh-config-kex-hybrid-then-classical
+    path: ssh_config
+    content: |
+      Host *
+        KexAlgorithms mlkem768x25519-sha256,ecdh-sha2-nistp256
+    findings:
+      - {rule_id: config.ssh.kex.ecdh, line: 2}
+      - {rule_id: config.ssh.kex.mlkem768x25519, line: 2}
+  - id: nginx-groups-classical-then-hybrid
+    path: nginx.conf
+    content: |
+      ssl_conf_command Groups ffdhe2048:X25519MLKEM768;
+    findings:
+      - {rule_id: config.tls.groups.ffdhe, line: 1}
+      - {rule_id: config.tls.groups.hybrid, line: 1}
+  - id: nginx-groups-hybrid-then-classical
+    path: nginx.conf
+    content: |
+      ssl_conf_command Groups X25519MLKEM768:ffdhe2048;
+    findings:
+      - {rule_id: config.tls.groups.ffdhe, line: 1}
+      - {rule_id: config.tls.groups.hybrid, line: 1}
+  - id: apache-groups-classical-then-hybrid
+    path: conf.d/ssl.conf
+    content: |
+      SSLOpenSSLConfCmd Groups ffdhe2048:X25519MLKEM768
+    findings:
+      - {rule_id: config.tls.groups.ffdhe, line: 1}
+      - {rule_id: config.tls.groups.hybrid, line: 1}
+  - id: apache-groups-hybrid-then-classical
+    path: conf.d/ssl.conf
+    content: |
+      SSLOpenSSLConfCmd Groups X25519MLKEM768:ffdhe2048
+    findings:
+      - {rule_id: config.tls.groups.ffdhe, line: 1}
+      - {rule_id: config.tls.groups.hybrid, line: 1}
+  - id: openssl-groups-classical-then-hybrid
+    path: openssl.cnf
+    content: |
+      [ system_default_sect ]
+      Groups = ffdhe2048:X25519MLKEM768
+    findings:
+      - {rule_id: config.tls.groups.ffdhe, line: 2}
+      - {rule_id: config.tls.groups.hybrid, line: 2}
+  - id: openssl-groups-hybrid-then-classical
+    path: openssl.cnf
+    content: |
+      [ system_default_sect ]
+      Groups = X25519MLKEM768:ffdhe2048
+    findings:
+      - {rule_id: config.tls.groups.ffdhe, line: 2}
+      - {rule_id: config.tls.groups.hybrid, line: 2}
 benign:
   - id: sshd-commented-kex
     path: sshd_config
@@ -189,3 +269,57 @@ benign:
     content: |
       [user]
           signingkey = ssh-ed25519
+
+  - id: sshd-match-user-rsa
+    path: sshd_config
+    content: |
+      Match User rsa
+        AllowTcpForwarding no
+  - id: ssh-config-host-named-ed25519
+    path: ssh_config
+    content: |
+      Host ed25519-bastion
+        User deploy
+        Port 22
+  - id: nginx-location-x25519
+    path: nginx.conf
+    content: |
+      server {
+          listen 80;
+          location /x25519 { return 204; }
+      }
+  - id: apache-servername-rsa
+    path: conf.d/vhost.conf
+    content: |
+      ServerName rsa.example.invalid
+      DocumentRoot /var/www
+  - id: openssl-dn-named-rsa
+    path: openssl.cnf
+    content: |
+      [ req ]
+      distinguished_name = rsa_client
+      [ rsa_client ]
+      commonName = example
+  - id: git-alias-sign
+    path: .gitconfig
+    content: |
+      [alias]
+          sign = commit --no-gpg-sign
+  - id: sshd-subsystem-only
+    path: sshd_config
+    content: |
+      Subsystem sftp /usr/lib/openssh/sftp-server
+  - id: nginx-log-curve-variable
+    path: nginx.conf
+    content: |
+      log_format main "curve=$request_uri";
+  - id: git-remote-rsa-ed25519
+    path: .gitconfig
+    content: |
+      [remote "origin"]
+          url = git@github.com:rsa/ed25519.git
+  - id: sshd-banner-dropin
+    path: sshd_config.d/banner.conf
+    content: |
+      Banner /etc/issue
+      # do not set KexAlgorithms here
