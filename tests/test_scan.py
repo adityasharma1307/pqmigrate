@@ -10,11 +10,12 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from test_corpus import assets
+
 from pqmigrate.report import render_json, render_text
 from pqmigrate.rules import load_rules
 from pqmigrate.scan import scan
 from pqmigrate.scan.walker import MAX_FILE_BYTES, walk
-from test_corpus import assets
 
 PYTHON_RSA = b"""from cryptography.hazmat.primitives.asymmetric import rsa
 rsa.generate_private_key(key_size=2048, public_exponent=65537)
@@ -54,9 +55,9 @@ class ScanTests(unittest.TestCase):
 
     def test_regular_file_boundary(self):
         at_limit = self.write("exactly.bin", b"\0" * MAX_FILE_BYTES)
-        self.assertEqual([(name, len(data)) for name, data in walk(at_limit)], [
-            ("exactly.bin", MAX_FILE_BYTES)
-        ])
+        self.assertEqual(
+            [(name, len(data)) for name, data in walk(at_limit)], [("exactly.bin", MAX_FILE_BYTES)]
+        )
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFOs are not supported")
     def test_ignores_fifo(self):
@@ -125,8 +126,11 @@ class ScanTests(unittest.TestCase):
         parsed = json.loads(encoded)
         self.assertEqual(len(parsed["findings"]), 6)
         self.assertEqual(
-            {item["certificate_signature_algorithm"] for item in parsed["findings"]
-             if item["evidence_kind"] == "x509_certificate"},
+            {
+                item["certificate_signature_algorithm"]
+                for item in parsed["findings"]
+                if item["evidence_kind"] == "x509_certificate"
+            },
             {"RSA-SHA256"},
         )
         der = next(item for item in findings if item.location.path == "der.cer")
@@ -137,7 +141,10 @@ class ScanTests(unittest.TestCase):
             "-----BEGIN",
             sample["rsa_private"].splitlines()[1].decode(),
             sample["ssh_public"].split()[1].decode(),
-            "certificate-subject-secret", "option-secret", "comment-secret", "source-secret",
+            "certificate-subject-secret",
+            "option-secret",
+            "comment-secret",
+            "source-secret",
         ):
             self.assertNotIn(secret, text)
             self.assertNotIn(secret, encoded)
@@ -150,14 +157,18 @@ class ScanTests(unittest.TestCase):
         self.assertIn("unsafe", output)
 
     def test_adversarial_minified_file_finishes(self):
-        source = b"const c=require('node:crypto');" + b";a()" * 1_000_000 + b"/*"
-        source = source.ljust(MAX_FILE_BYTES, b"*")
-        path = self.write("bundle.js", source)
+        bundle = b"const c=require('node:crypto');" + b";a()" * 1_000_000
+        self.write("bundle.js", bundle.ljust(MAX_FILE_BYTES, b";"))
+        self.write("unclosed.js", b'const text = "'.ljust(MAX_FILE_BYTES, b"a"))
+        self.write("comment.js", b"/*".ljust(MAX_FILE_BYTES, b"*"))
         result = subprocess.run(
-            [sys.executable, "-c", (
+            [
+                sys.executable,
+                "-c",
                 "import sys; from pathlib import Path; from pqmigrate.scan import scan; "
-                "assert scan(Path(sys.argv[1])) == []"
-            ), str(path)],
+                "assert scan(Path(sys.argv[1])) == []",
+                str(self.root),
+            ],
             capture_output=True,
             text=True,
             timeout=10,
@@ -179,17 +190,13 @@ class ScanTests(unittest.TestCase):
     def test_cli_json_text_and_missing_input(self):
         path = self.write("source.py", PYTHON_RSA)
         args = [sys.executable, "-m", "pqmigrate.cli", "scan"]
-        result = subprocess.run(
-            [*args, str(path), "--format", "json"], capture_output=True, check=True
-        )
+        result = subprocess.run([*args, str(path), "--format", "json"], capture_output=True, check=True)
         output = json.loads(result.stdout)
         self.assertEqual(output["findings"][0]["algorithm"], "RSA")
         self.assertEqual(output["sources"]["nist-fips-203"]["published"], "2024-08-13")
         self.assertEqual(result.stderr, b"")
         text = subprocess.run([*args, str(path)], capture_output=True, check=True)
         self.assertIn(b"1 finding.", text.stdout)
-        missing = subprocess.run(
-            [*args, str(self.root / "absent")], capture_output=True, check=False
-        )
+        missing = subprocess.run([*args, str(self.root / "absent")], capture_output=True, check=False)
         self.assertEqual(missing.returncode, 1)
         self.assertIn(b"does not exist", missing.stderr)

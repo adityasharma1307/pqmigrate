@@ -7,7 +7,12 @@ from pathlib import PurePath
 
 from pqmigrate.model import Finding
 from pqmigrate.rules import Match, RuleTable
-from pqmigrate.scan.bindings import go_bindings, is_crypto_require, java_bindings, javascript_bindings
+from pqmigrate.scan.bindings import (
+    go_bindings,
+    is_crypto_require,
+    java_bindings,
+    javascript_bindings,
+)
 from pqmigrate.scan.python import calls
 from pqmigrate.scan.tokens import Token, dotted, tokenize
 
@@ -27,6 +32,23 @@ _LANGUAGES = {
 }
 _WEB_PREFIXES = ("globalThis.crypto.", "node.crypto.webcrypto.")
 _OBJECT_END = {"(", "[", "{"}
+
+
+def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
+    depth = 0
+    for i in range(index, min(index + 256, len(tokens))):
+        symbol = tokens[i].text
+        if symbol in _OBJECT_END:
+            depth += 1
+        elif symbol in {")", "]", "}"}:
+            if not depth:
+                break
+            depth -= 1
+        elif not depth and symbol == ",":
+            count -= 1
+            if not count:
+                return i + 1
+    return len(tokens)
 
 
 def _literal_argument(tokens: list[Token], index: int, javascript: bool) -> str | None:
@@ -54,7 +76,11 @@ def _literal_argument(tokens: list[Token], index: int, javascript: bool) -> str 
                 return None
             if (text == "name" or tokens[i].literal == "name") and tokens[i + 1].text == ":":
                 value = tokens[i + 2]
-                if i + 3 < len(tokens) and tokens[i + 3].text in {",", "}"} and len(value.text) <= 128:
+                if (
+                    i + 3 < len(tokens)
+                    and tokens[i + 3].text in {",", "}"}
+                    and len(value.text) <= 128
+                ):
                     result = value.literal
                 else:
                     result = None
@@ -104,7 +130,11 @@ def _token_findings(
         is_call = end < len(tokens) and tokens[end].text == "("
         argument = None
         if is_call and any(match.argument is not None for match in matches[symbol]):
-            argument = _literal_argument(tokens, end + 1, language == "javascript")
+            first = end + 1
+            # importKey(format, keyData, algorithm, ...) differs from the other calls.
+            if symbol == "webcrypto.subtle.importKey":
+                first = _skip_arguments(tokens, first, 2)
+            argument = _literal_argument(tokens, first, language == "javascript")
         for match in matches[symbol]:
             if not match.member and not is_call:
                 continue

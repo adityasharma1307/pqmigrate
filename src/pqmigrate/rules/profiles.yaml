@@ -51,7 +51,7 @@ hybrid:
 hybrid-signature:
   severity: info
   quantum_status: hybrid
-  source_ids: [nist-fips-204]
+  source_ids: [nist-fips-204, ietf-ssh-composite-draft-01]
 unknown:
   severity: info
   quantum_status: unknown

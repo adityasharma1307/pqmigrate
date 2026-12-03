@@ -12,6 +12,12 @@ positive:
       from Crypto.PublicKey import RSA as implementation
       implementation.generate(3072)
     findings: [{rule_id: source.rsa.key, line: 2}]
+  - id: python-rsa-padding
+    path: example.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import padding
+      signature = private_key.sign(data, padding.PSS(mgf=mgf, salt_length=32), algorithm)
+    findings: [{rule_id: source.rsa.signature, line: 2}]
   - id: python-ecdsa-direct-import
     path: example.py
     content: |
@@ -127,6 +133,11 @@ positive:
     content: |
       const pair = await crypto.subtle.generateKey("X25519", true, ["deriveBits"]);
     findings: [{rule_id: source.x25519, line: 1}]
+  - id: js-webcrypto-import-key
+    path: example.js
+    content: |
+      const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n, e }, { name: "RSA-PSS", hash: "SHA-256" }, false, ["verify"]);
+    findings: [{rule_id: source.rsa.signature, line: 1}]
   - id: js-ml-kem
     path: example.js
     content: |
@@ -234,6 +245,12 @@ positive:
       import javax.crypto.KeyAgreement;
       class Example { Object kex() throws Exception { return KeyAgreement.getInstance("ECDH"); } }
     findings: [{rule_id: source.ecdh, line: 2}]
+  - id: java-xdh
+    path: Example.java
+    content: |
+      import static javax.crypto.KeyAgreement.getInstance;
+      class Example { Object kex() throws Exception { return getInstance("XDH"); } }
+    findings: [{rule_id: source.xdh, line: 2}]
   - id: java-ed25519
     path: Example.java
     content: |
@@ -368,6 +385,11 @@ benign:
     content: |
       const c = require('crypto');
       c.generateKeyPairSync('rsa' + suffix);
+    findings: []
+  - id: js-import-key-format-is-not-algorithm
+    path: example.js
+    content: |
+      const key = crypto.subtle.importKey("RSA-PSS", data, algorithm, false, ["verify"]);
     findings: []
   - id: go-unrelated-import
     path: example.go
