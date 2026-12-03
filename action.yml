@@ -1,0 +1,85 @@
+name: pqmigrate scan
+description: Inventory classical and post-quantum cryptography and upload the results as SARIF.
+branding:
+  icon: shield
+  color: gray-dark
+inputs:
+  path:
+    description: >-
+      Directory to scan, relative to the workspace. Code-scanning links are relative to this
+      directory, so scan the repository root for correct file links.
+    default: .
+  fail-on:
+    description: Fail the step when a finding is at or above this severity (info, low, medium, high). Empty disables.
+    default: ""
+  sarif-file:
+    description: Where to write the SARIF report.
+    default: pqmigrate.sarif
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning. Needs `security-events write`.
+    default: "true"
+  category:
+    description: Code-scanning category for the upload.
+    default: pqmigrate
+  python-version:
+    description: Python version used to run pqmigrate.
+    default: "3.12"
+outputs:
+  sarif-file:
+    description: Path of the SARIF report.
+    value: ${{ inputs.sarif-file }}
+  exit-code:
+    description: 0 when no finding met fail-on, 1 when one did.
+    value: ${{ steps.scan.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install pqmigrate
+      id: install
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        venv="$RUNNER_TEMP/pqmigrate-venv"
+        python -m venv "$venv"
+        py="$venv/bin/python"
+        [ -x "$py" ] || py="$venv/Scripts/python.exe"
+        "$py" -m pip install --quiet --disable-pip-version-check "$ACTION_PATH"
+        echo "python=$py" >> "$GITHUB_OUTPUT"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        PQMIGRATE_PYTHON: ${{ steps.install.outputs.python }}
+        SCAN_PATH: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        args=(scan "$SCAN_PATH" --format sarif --output "$SARIF_FILE")
+        if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        set +e
+        "$PQMIGRATE_PYTHON" -m pqmigrate.cli "${args[@]}"
+        code=$?
+        set -e
+        # Exit 1 means "threshold met" only when the report was written.
+        if [ "$code" -gt 1 ] || { [ "$code" -eq 1 ] && [ ! -s "$SARIF_FILE" ]; }; then
+          exit "$code"
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+    - name: Upload SARIF
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: ${{ inputs.category }}
+    - name: Apply fail-on
+      if: ${{ steps.scan.outputs.exit-code == '1' }}
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::pqmigrate found findings at or above severity $FAIL_ON."
+        exit 1
