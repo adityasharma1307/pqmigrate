@@ -154,17 +154,22 @@ def _ssh(raw: bytes, path: str, line: int, offset: int, rules: RuleTable) -> Fin
         return None
     if not _SSH_TYPE.fullmatch(parts[0]):
         # authorized_keys accepts a comma-delimited option field with quoted spaces.
+        fields = shlex.shlex(raw.decode("latin-1"), posix=True)
+        fields.whitespace_split = True
+        fields.commenters = ""
         try:
-            words = shlex.split(raw.decode("ascii"))
-        except (ValueError, UnicodeError):
+            options, kind, blob = (fields.get_token() for _ in range(3))
+        except ValueError:
             return None
         if (
-            len(words) < 3
-            or "=" not in words[0]
-            and not words[0].startswith(("no-", "restrict", "verify-required", "cert-authority"))
+            not options
+            or not kind
+            or not blob
+            or "=" not in options
+            and not options.startswith(("no-", "restrict", "verify-required", "cert-authority"))
         ):
             return None
-        parts = [words[1].encode("ascii"), words[2].encode("ascii")]
+        parts = [kind.encode("latin-1"), blob.encode("latin-1")]
     kind, blob = parts[:2]
     if not _SSH_TYPE.fullmatch(kind) or not _SSH_B64.fullmatch(blob):
         return None

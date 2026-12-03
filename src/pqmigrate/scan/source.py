@@ -2,7 +2,7 @@
 
 import io
 import tokenize as python_tokenize
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import PurePath
 
 from pqmigrate.model import Finding
@@ -35,6 +35,8 @@ _OBJECT_END = {"(", "[", "{"}
 
 
 def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
+    if not count:
+        return index
     depth = 0
     for i in range(index, min(index + 256, len(tokens))):
         symbol = tokens[i].text
@@ -88,11 +90,11 @@ def _literal_argument(tokens: list[Token], index: int, javascript: bool) -> str 
 
 
 def _resolved(
-    tokens: list[Token], index: int, language: str, aliases: dict[str, str]
+    tokens: list[Token], index: int, language: str, resolve: Callable[[str], str | None]
 ) -> tuple[str, int]:
     symbol, end = dotted(tokens, index)
     root, separator, member = symbol.partition(".")
-    target = aliases.get(root)
+    target = resolve(root)
     if target:
         symbol = target + separator + member
     elif language != "java" or target is not None:
@@ -118,34 +120,31 @@ def _token_findings(
     text: str, language: str, path: str, matches: dict[str, list[Match]]
 ) -> Iterator[Finding]:
     tokens = tokenize(text, language)
-    if language == "javascript":
-        aliases = javascript_bindings(tokens)
-    elif language == "go":
-        aliases = go_bindings(tokens)
-    else:
-        aliases = java_bindings(tokens, matches)
+    scopes = javascript_bindings(tokens) if language == "javascript" else None
+    aliases = {} if scopes is not None else (
+        go_bindings(tokens) if language == "go" else java_bindings(tokens, matches)
+    )
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
             continue
-        symbol, end = _resolved(tokens, index, language, aliases)
+        resolve = aliases.get if scopes is None else scopes[index].resolve
+        symbol, end = _resolved(tokens, index, language, resolve)
         if symbol not in matches:
             continue
         is_call = end < len(tokens) and tokens[end].text == "("
-        argument = None
-        if is_call and any(match.argument is not None for match in matches[symbol]):
-            first = end + 1
-            # importKey(format, keyData, algorithm, ...) differs from the other calls.
-            if symbol == "webcrypto.subtle.importKey":
-                first = _skip_arguments(tokens, first, 2)
-            argument = _literal_argument(tokens, first, language == "javascript")
+        arguments: dict[int, str | None] = {}
         for match in matches[symbol]:
             if not match.member and not is_call:
                 continue
-            if match.argument is not None and (
-                argument is None or match.argument.fullmatch(argument) is None
-            ):
-                continue
+            if match.argument is not None:
+                position = match.argument_index
+                if position not in arguments:
+                    first = _skip_arguments(tokens, end + 1, position)
+                    arguments[position] = _literal_argument(tokens, first, language == "javascript")
+                argument = arguments[position]
+                if argument is None or match.argument.fullmatch(argument) is None:
+                    continue
             yield match.rule.finding(
                 path, token.line, token.position, "source", confidence="medium"
             )

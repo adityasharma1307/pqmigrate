@@ -84,6 +84,7 @@ class Match:
     rule: Rule
     argument: re.Pattern[str] | None = None
     member: bool = False
+    argument_index: int = 0
 
 
 @dataclass(frozen=True)
@@ -148,7 +149,14 @@ def load_rules() -> RuleTable:
                         continue
                     argument = re.compile(entry["argument"]) if "argument" in entry else None
                     for symbol in entry["symbols"]:
-                        symbols.setdefault(symbol, []).append(
-                            Match(rule, argument, entry.get("member", False))
+                        name, index = (
+                            (symbol, 0)
+                            if isinstance(symbol, str)
+                            else (symbol["name"], symbol["argument_index"])
+                        )
+                        if type(index) is not int or index < 0 or index and argument is None:
+                            raise ValueError(f"Invalid argument index for {rule.id}: {name}")
+                        symbols.setdefault(name, []).append(
+                            Match(rule, argument, entry.get("member", False), index)
                         )
     return RuleTable(sources, code, assets)

@@ -1,9 +1,13 @@
 """Resolve the import forms used by the token-based detectors."""
 
+from dataclasses import dataclass, field
+
 from pqmigrate.rules import Match
 from pqmigrate.scan.tokens import Token, dotted
 
 _NODE_CRYPTO = {"crypto", "node:crypto"}
+_OPENERS = {"(": ")", "[": "]", "{": "}"}
+_CLOSERS = set(_OPENERS.values())
 
 
 def _bind(names: dict[str, str], name: str, target: str) -> None:
@@ -81,51 +85,127 @@ def _js_parameters(tokens: list[Token], index: int, direction: int) -> set[str]:
     return set()
 
 
-def javascript_bindings(tokens: list[Token]) -> dict[str, str]:
-    names = {"crypto": "webcrypto", "globalThis": "globalThis"}
-    imports: dict[str, str] = {}
-    requires: dict[str, str] = {}
-    shadowed: set[str] = set()
+@dataclass(slots=True)
+class _LexicalScope:
+    parent: "_LexicalScope | None"
+    function: bool = False
+    names: dict[str, str] = field(default_factory=dict)
+    var_scope: "_LexicalScope" = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.var_scope = self if self.function or self.parent is None else self.parent.var_scope
+
+    def resolve(self, name: str) -> str | None:
+        scope: _LexicalScope | None = self
+        for _ in range(64):
+            if scope is None:
+                break
+            if name in scope.names:
+                return scope.names[name]
+            scope = scope.parent
+        return None
+
+def _js_regions(tokens: list[Token]) -> tuple[dict[int, int], dict[int, tuple[int, set[str]]]]:
+    openings: list[int] = []
+    pairs: dict[int, int] = {}
+    for i, token in enumerate(tokens):
+        if token.text in _OPENERS:
+            openings.append(i)
+        elif token.text in _CLOSERS and openings:
+            if _OPENERS[tokens[openings[-1]].text] == token.text:
+                pairs[openings.pop()] = i
+
+    # End indices for expression-bodied arrows, ignoring commas and closing
+    # delimiters inside groups. Compute them once even if arrows are nested.
+    stops = [len(tokens)] * (len(tokens) + 1)
+    for i in reversed(range(len(tokens))):
+        text = tokens[i].text
+        if text in {",", ";", ")", "]", "}"} or (
+            i and tokens[i].line > tokens[i - 1].line and text in {
+                "const", "let", "var", "function", "class", "export", "return",
+            }
+        ):
+            stops[i] = i
+        else:
+            stops[i] = stops[pairs.get(i, i) + 1]
+
+    functions: dict[int, tuple[int, set[str]]] = {}
     for i, token in enumerate(tokens[:-1]):
+        if token.text == "function":
+            start = i + 1
+            if tokens[start].text == "*":
+                start += 1
+            if start < len(tokens) and tokens[start].kind == "name":
+                start += 1
+            if start in pairs and tokens[start].text == "(":
+                body = pairs[start] + 1
+                if body in pairs and tokens[body].text == "{":
+                    functions[body] = pairs[body], _js_parameters(tokens, start + 1, 1)
+        elif token.text == "=>" and i:
+            body = i + 1
+            end = pairs.get(body, len(tokens)) if tokens[body].text == "{" else stops[body]
+            if tokens[i - 1].text == ")":
+                parameters = _js_parameters(tokens, i - 2, -1)
+            elif tokens[i - 1].kind == "name":
+                parameters = {tokens[i - 1].text}
+            else:
+                continue
+            if body < end:
+                functions[body] = end, parameters
+    return pairs, functions
+
+
+def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
+    builtins = _LexicalScope(None, names={
+        "crypto": "webcrypto", "globalThis": "globalThis", "require": "require",
+    })
+    module_scope = _LexicalScope(builtins, function=True)
+    pairs, functions = _js_regions(tokens)
+    stack = [(len(tokens), module_scope)]
+    scopes = []
+    pending_requires: list[tuple[_LexicalScope, _LexicalScope, dict[str, str]]] = []
+    for i, token in enumerate(tokens):
+        while i >= stack[-1][0]:
+            stack.pop()
+        scope = stack[-1][1]
+        if i in functions:
+            stop, parameters = functions[i]
+            scope = _LexicalScope(scope, True, dict.fromkeys(parameters, ""))
+            stack.append((stop, scope))
+        elif token.text == "{" and i in pairs:
+            scope = _LexicalScope(scope)
+            stack.append((pairs[i], scope))
+        scopes.append(scope)
+        if i + 1 == len(tokens):
+            continue
         if token.text == "import":
             imported, module = _js_import(tokens, i + 1)
             for name, member in imported.items():
                 target = f"node.crypto.{member}" if member else "node.crypto"
-                _bind(imports, name, target if module in _NODE_CRYPTO else "")
+                _bind(scope.names, name, target if module in _NODE_CRYPTO else "")
         elif token.text in {"const", "let", "var"}:
+            binding = scope.var_scope if token.text == "var" else scope
             if tokens[i + 1].text == "{":
                 members, end = _members(tokens, i + 2, ":")
             elif tokens[i + 1].kind == "name":
                 members, end = {tokens[i + 1].text: ""}, i + 2
             else:
                 continue
+            if "require" in members:
+                _bind(binding.names, "require", "")
             if end < len(tokens) and tokens[end].text == "=" and is_crypto_require(tokens, end + 1):
-                for name, member in members.items():
-                    _bind(requires, name, f"node.crypto.{member}" if member else "node.crypto")
+                pending_requires.append((scope, binding, members))
             else:
-                shadowed.update(members)
-        elif token.text == "function":
-            start = i + 1
-            if tokens[start].text == "*":
-                start += 1
-            if start < len(tokens) and tokens[start].kind == "name":
-                shadowed.add(tokens[start].text)
-                start += 1
-            if start < len(tokens) and tokens[start].text == "(":
-                shadowed.update(_js_parameters(tokens, start + 1, 1))
-        elif token.text == "=>" and i:
-            if tokens[i - 1].text == ")":
-                shadowed.update(_js_parameters(tokens, i - 2, -1))
-            elif tokens[i - 1].kind == "name":
-                shadowed.add(tokens[i - 1].text)
-    if "require" not in shadowed and "require" not in imports:
-        for name, target in requires.items():
-            _bind(imports, name, target)
-        names["require"] = "require"
-    names.update(imports)
-    for name in shadowed:
-        names.pop(name, None)
-    return names
+                for name in members:
+                    _bind(binding.names, name, "")
+        elif token.text in {"function", "class"} and tokens[i + 1].kind == "name":
+            _bind(scope.names, tokens[i + 1].text, "")
+    for scope, binding, members in pending_requires:
+        trusted = scope.resolve("require") == "require"
+        for name, member in members.items():
+            target = f"node.crypto.{member}" if member else "node.crypto"
+            _bind(binding.names, name, target if trusted else "")
+    return scopes
 
 
 def go_bindings(tokens: list[Token]) -> dict[str, str]:

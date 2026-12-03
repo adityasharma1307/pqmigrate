@@ -51,7 +51,9 @@ def assets() -> dict[str, bytes]:
         ),
         "ssh_public": ssh_public,
         "ssh_private": ssh_key.private_bytes(pem, serialization.PrivateFormat.OpenSSH, no_password),
-        "ssh_authorized": b'command="echo option-secret",no-pty ' + ssh_public + b" comment-secret",
+        "ssh_authorized": b'command="echo option-secret",no-pty '
+        + ssh_public
+        + ' comment-secret café "'.encode(),
         "cert_pem": certificate(rsa_key.public_key(), 1).public_bytes(pem),
         "cert_der": certificate(ec_key.public_key(), 2).public_bytes(serialization.Encoding.DER),
         "encrypted_private": rsa_key.private_bytes(
@@ -63,7 +65,7 @@ def assets() -> dict[str, bytes]:
 
 
 def _scan_fixture(case, directory: str):
-    root = Path(directory)
+    root = Path(directory).resolve()
     path = root / case["path"]
     content = assets()[case["asset"]] if "asset" in case else case["content"].encode()
     path.write_bytes(content)

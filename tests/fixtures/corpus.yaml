@@ -138,6 +138,22 @@ positive:
     content: |
       const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n, e }, { name: "RSA-PSS", hash: "SHA-256" }, false, ["verify"]);
     findings: [{rule_id: source.rsa.signature, line: 1}]
+  - id: js-webcrypto-import-oaep
+    path: example.js
+    content: |
+      const key = await crypto.subtle.importKey("spki", bytes, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+    findings: [{rule_id: source.rsa.encryption, line: 1}]
+  - id: js-webcrypto-scoped-shadow
+    path: example.js
+    content: |
+      function helper(crypto) { return crypto.subtle.generateKey("Ed25519", true, ["sign"]); }
+      const mock = crypto => crypto.subtle.generateKey("Ed25519", true, ["sign"]);
+      if (testMode) {
+        let crypto = mockProvider;
+        crypto.subtle.generateKey("Ed25519", true, ["sign"]);
+      }
+      const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign"]);
+    findings: [{rule_id: source.ed25519, line: 7}]
   - id: js-ml-kem
     path: example.js
     content: |
@@ -373,6 +389,14 @@ benign:
     content: |
       const crypto = myMock;
       crypto.subtle.generateKey('RSASSA-PKCS1-v1_5');
+    findings: []
+  - id: js-local-require
+    path: example.js
+    content: |
+      function helper(require) {
+        const c = require("node:crypto");
+        return c.generateKeyPairSync("rsa");
+      }
     findings: []
   - id: js-wrong-literal-position
     path: example.js

@@ -17,7 +17,16 @@
     python: [Crypto.Signature.pkcs1_15.new, Crypto.Signature.pss.new, cryptography.hazmat.primitives.asymmetric.padding.PSS]
     javascript:
       - {symbols: [node.crypto.createSign, node.crypto.createVerify], argument: '(?i:RSA-(?:SHA(?:1|224|256|384|512)|MD5))'}
-      - {symbols: &webcrypto [webcrypto.subtle.generateKey, webcrypto.subtle.importKey, webcrypto.subtle.sign, webcrypto.subtle.verify, webcrypto.subtle.deriveBits, webcrypto.subtle.deriveKey, webcrypto.subtle.encrypt, webcrypto.subtle.decrypt], argument: '(?i:RSASSA-PKCS1-v1_5|RSA-PSS)'}
+      - symbols: &webcrypto
+          - webcrypto.subtle.generateKey
+          - {name: webcrypto.subtle.importKey, argument_index: 2}
+          - webcrypto.subtle.sign
+          - webcrypto.subtle.verify
+          - webcrypto.subtle.deriveBits
+          - webcrypto.subtle.deriveKey
+          - webcrypto.subtle.encrypt
+          - webcrypto.subtle.decrypt
+        argument: '(?i:RSASSA-PKCS1-v1_5|RSA-PSS)'
     go: [crypto/rsa.SignPKCS1v15, crypto/rsa.VerifyPKCS1v15, crypto/rsa.SignPSS, crypto/rsa.VerifyPSS]
     java:
       - {symbols: &java_signature [java.security.Signature.getInstance], argument: '(?i:(?:MD[25]|SHA(?:1|224|256|384|512|512/224|512/256)|SHA3-(?:224|256|384|512))withRSA|RSASSA-PSS)'}
