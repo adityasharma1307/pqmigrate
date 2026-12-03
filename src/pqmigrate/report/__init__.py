@@ -93,6 +93,20 @@ def _group_lines(findings: Sequence[Finding], verbose: bool) -> list[str]:
     return lines
 
 
+def coverage_gap_lines(gaps: Sequence[tuple[str, str]]) -> list[str]:
+    """Capped text listing of files that were not scanned, shared by scan and plan."""
+    if not gaps:
+        return []
+    lines = ["", "Not scanned, so cryptography here is not reported:"]
+    lines.extend(
+        f"{json.dumps(path)}: {_REASONS.get(reason, reason)}"
+        for path, reason in gaps[:MAX_TEXT_SKIPS]
+    )
+    if len(gaps) > MAX_TEXT_SKIPS:
+        lines.append(f"(+{len(gaps) - MAX_TEXT_SKIPS} more; --format json lists all)")
+    return lines
+
+
 def render_text(result: ScanResult, *, verbose: bool = False) -> str:
     unit = "file" if result.scanned_files == 1 else "files"
     summary = f"Scanned {result.scanned_files} {unit}, skipped {result.skipped}"
@@ -103,15 +117,7 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
         )
     count = len(result.findings)
     lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
-    gaps = result.coverage_gaps
-    if gaps:
-        lines.extend(("", "Not scanned, so cryptography here is not reported:"))
-        lines.extend(
-            f"{json.dumps(path)}: {_REASONS.get(reason, reason)}"
-            for path, reason in gaps[:MAX_TEXT_SKIPS]
-        )
-        if len(gaps) > MAX_TEXT_SKIPS:
-            lines.append(f"(+{len(gaps) - MAX_TEXT_SKIPS} more; --format json lists all)")
+    lines.extend(coverage_gap_lines(result.coverage_gaps))
     product = [item for item in result.findings if item.path_kind == "product"]
     checks = [item for item in result.findings if item.path_kind != "product"]
     for title, group in (("Product code", product), ("Tests and fixtures", checks)):

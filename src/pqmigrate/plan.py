@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 
 from pqmigrate.model import Finding, Location
+from pqmigrate.report import coverage_gap_lines
 from pqmigrate.rules import load_data, load_rules
 
 # Lane 2 is listed first because it is the one that is urgent now.
@@ -68,6 +69,8 @@ class PlanSection:
 class Plan:
     sections: tuple[PlanSection, ...]
     total_findings: int
+    # Files that were not scanned (see ScanResult.coverage_gaps), so the plan is partial.
+    coverage_gaps: tuple[tuple[str, str], ...] = ()
 
     @property
     def source_ids(self) -> tuple[str, ...]:
@@ -126,7 +129,7 @@ def section_of(finding: Finding) -> str:
     return "inspect"
 
 
-def build_plan(findings: Iterable[Finding]) -> Plan:
+def build_plan(findings: Iterable[Finding], coverage_gaps: Iterable[tuple[str, str]] = ()) -> Plan:
     sections, fixes = load_plan_data()
     groups: dict[tuple[str, ...], list[Finding]] = {}
     total = 0
@@ -190,7 +193,7 @@ def build_plan(findings: Iterable[Finding]) -> Plan:
         )
         if items:
             result.append(PlanSection(sections[key], tuple(items)))
-    return Plan(tuple(result), total)
+    return Plan(tuple(result), total, tuple(coverage_gaps))
 
 
 def _where(item: PlanItem) -> str:
@@ -212,8 +215,19 @@ def render_plan_text(plan: Plan) -> str:
         f"Migration plan: {plan.total_findings} {unit} in {groups} "
         f"group{'s' if groups != 1 else ''}."
     ]
+    gaps = plan.coverage_gaps
     if not plan.sections:
-        lines.append("Nothing to migrate was found. The scan is rule-based and can miss things.")
+        if gaps:
+            lines.append(
+                f"No findings in the files that were scanned, but {len(gaps)} "
+                f"file{'s were' if len(gaps) != 1 else ' was'} not scanned, so this is not a "
+                "clean result."
+            )
+        else:
+            lines.append(
+                "Nothing to migrate was found. The scan is rule-based and can miss things."
+            )
+        lines.extend(coverage_gap_lines(gaps))
         return "\n".join(lines)
     for section in plan.sections:
         lines.extend(("", section.info.title, f"  {section.info.urgency}"))
@@ -236,6 +250,7 @@ def render_plan_text(plan: Plan) -> str:
             if item.fix.hedge is not None:
                 lines.append(f"     Hedge: {item.fix.hedge}")
             lines.append(f"     Sources: {', '.join(item.source_ids)}")
+    lines.extend(coverage_gap_lines(gaps))
     lines.append("")
     sources = load_rules().sources
     for key in plan.source_ids:
@@ -272,6 +287,9 @@ def render_plan_json(plan: Plan) -> str:
     return json.dumps(
         {
             "total_findings": plan.total_findings,
+            "skipped_paths": [
+                {"path": path, "reason": reason} for path, reason in plan.coverage_gaps
+            ],
             "sections": [
                 {
                     "key": section.info.key,

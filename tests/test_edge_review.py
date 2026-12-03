@@ -344,3 +344,54 @@ class JavaScriptBlindSpotTests(unittest.TestCase):
     def test_e6_local_self_shadows_global(self):
         source = "function f() { const self = {crypto: stub}; self.crypto.subtle.generateKey({name: 'ECDSA'}); }\n"
         self.assertEqual(self.scan_js(source), [])
+
+
+class PlanSkipTests(unittest.TestCase):
+    """The plan never reports a clean result over files it could not scan."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        (self.root / "py2.py").write_text(RSA_SOURCE + 'print "x"\n', encoding="utf-8")
+        (self.root / "long.py").write_text(RSA_SOURCE + "T = '" + "a" * 9_000 + "'\n", "utf-8")
+
+    def test_plan_lists_skipped_files_and_is_not_clean(self):
+        result = CliRunner().invoke(cli, ["plan", str(self.root)])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertNotIn("Nothing to migrate", result.output)
+        self.assertIn("2 files were not scanned", result.output)
+        self.assertIn("Not scanned, so cryptography here is not reported:", result.output)
+        self.assertIn('"py2.py": invalid Python syntax', result.output)
+        data = json.loads(
+            CliRunner().invoke(cli, ["plan", str(self.root), "--format", "json"]).output
+        )
+        self.assertEqual({item["path"] for item in data["skipped_paths"]}, {"py2.py", "long.py"})
+
+    def test_plan_list_is_capped_like_scan(self):
+        for index in range(30):
+            (self.root / f"extra{index}.py").write_text(
+                RSA_SOURCE + 'print "x"\n', encoding="utf-8"
+            )
+        output = CliRunner().invoke(cli, ["plan", str(self.root)]).output
+        self.assertIn("(+12 more; --format json lists all)", output)
+        data = json.loads(
+            CliRunner().invoke(cli, ["plan", str(self.root), "--format", "json"]).output
+        )
+        self.assertEqual(len(data["skipped_paths"]), 32)
+
+    def test_plan_fail_on_follows_scan_rule(self):
+        runner = CliRunner()
+        failing = runner.invoke(cli, ["plan", str(self.root), "--fail-on", "high"])
+        self.assertEqual(failing.exit_code, 1)
+        allowed = runner.invoke(cli, ["plan", str(self.root), "--fail-on", "high", "--allow-skips"])
+        self.assertEqual(allowed.exit_code, 0)
+        (self.root / "ok.py").write_text(RSA_SOURCE, encoding="utf-8")
+        found = runner.invoke(cli, ["plan", str(self.root), "--fail-on", "low", "--allow-skips"])
+        self.assertEqual(found.exit_code, 1)
+
+    def test_clean_tree_still_says_nothing_found(self):
+        (self.root / "py2.py").unlink()
+        (self.root / "long.py").unlink()
+        output = CliRunner().invoke(cli, ["plan", str(self.root)]).output
+        self.assertIn("Nothing to migrate was found", output)
