@@ -43,5 +43,10 @@ def scan_command(
             raise click.exceptions.Exit(1)
 
 
+def main() -> None:
+    # Exclusion globs are relative to the scan root, not the shell's working directory.
+    cli(windows_expand_args=False)
+
+
 if __name__ == "__main__":
-    cli()
+    main()

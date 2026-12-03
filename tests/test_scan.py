@@ -316,15 +316,21 @@ class ScanTests(unittest.TestCase):
         self.assertIn(b"does not exist", missing.stderr)
 
     def test_cli_version_excludes_and_severity_threshold(self):
-        self.write("a.py", PYTHON_RSA)
-        self.write("nested/b.py", PYTHON_RSA)
-        self.write("vendor/sub/c.py", PYTHON_RSA)
+        self.write("target/a.py", PYTHON_RSA)
+        self.write("target/nested/b.py", PYTHON_RSA)
+        self.write("target/vendor/sub/c.py", PYTHON_RSA)
+        self.write("nested/unrelated.txt", b"")
+        self.write("vendor/unrelated.txt", b"")
         args = [sys.executable, "-m", "pqmigrate.cli"]
         version = subprocess.run([*args, "--version"], capture_output=True, check=True)
         self.assertIn(b"0.1.0", version.stdout)
-        args.extend(["scan", str(self.root), "--exclude", "nested/**", "--exclude", "vendor/**"])
+        target = self.root / "target"
+        args.extend(["scan", str(target), "--exclude", "nested/**", "--exclude", "vendor/**"])
         medium = subprocess.run(
-            [*args, "--format", "json", "--fail-on", "medium"], capture_output=True, check=False
+            [*args, "--format", "json", "--fail-on", "medium"],
+            cwd=self.root,
+            capture_output=True,
+            check=False,
         )
         self.assertEqual(medium.returncode, 1)
         payload = json.loads(medium.stdout)
@@ -332,8 +338,12 @@ class ScanTests(unittest.TestCase):
             payload["summary"], {"scanned_files": 1, "skipped": 2, "skip_reasons": {"excluded": 2}}
         )
         self.assertEqual([item["location"]["path"] for item in payload["findings"]], ["a.py"])
-        high = subprocess.run([*args, "--fail-on", "high"], capture_output=True, check=True)
+        high = subprocess.run(
+            [*args, "--fail-on", "high"], cwd=self.root, capture_output=True, check=True
+        )
         self.assertIn(b"Scanned 1 file, skipped 2: 2 excluded.", high.stdout)
-        empty = subprocess.run([*args, "--exclude", "*.py"], capture_output=True, check=True)
+        empty = subprocess.run(
+            [*args, "--exclude", "*.py"], cwd=self.root, capture_output=True, check=True
+        )
         self.assertIn(b"Scanned 0 files, skipped 3: 3 excluded.", empty.stdout)
         self.assertIn(b"0 findings.", empty.stdout)
