@@ -120,10 +120,11 @@ def _token_findings(
     text: str, language: str, path: str, matches: dict[str, list[Match]]
 ) -> Iterator[Finding]:
     tokens = tokenize(text, language)
-    scopes = javascript_bindings(tokens) if language == "javascript" else None
-    aliases = {} if scopes is not None else (
-        go_bindings(tokens) if language == "go" else java_bindings(tokens, matches)
-    )
+    if language == "javascript":
+        scopes, aliases = javascript_bindings(tokens), {}
+    else:
+        scopes = None
+        aliases = go_bindings(tokens) if language == "go" else java_bindings(tokens, matches)
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):

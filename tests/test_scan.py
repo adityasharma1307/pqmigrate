@@ -14,8 +14,7 @@ from test_corpus import assets
 
 from pqmigrate.report import render_json, render_text
 from pqmigrate.rules import load_rules
-from pqmigrate.scan import scan
-from pqmigrate.scan import walker
+from pqmigrate.scan import scan, walker
 from pqmigrate.scan.walker import MAX_FILE_BYTES, walk
 
 PYTHON_RSA = b"""from cryptography.hazmat.primitives.asymmetric import rsa

@@ -137,7 +137,7 @@ def _walk_locked_paths(root: Path) -> Iterator[tuple[str, bytes]]:
                 continue
             path = Path(entry.path)
             try:
-                info = entry.stat(follow_symlinks=False)
+                info = path.lstat()
                 if _link(info):
                     continue
                 if stat.S_ISDIR(info.st_mode):

@@ -8,6 +8,7 @@ from pqmigrate.scan.tokens import Token, dotted
 _NODE_CRYPTO = {"crypto", "node:crypto"}
 _OPENERS = {"(": ")", "[": "]", "{": "}"}
 _CLOSERS = set(_OPENERS.values())
+_STATEMENT_STARTERS = {"const", "let", "var", "function", "class", "export", "return"}
 
 
 def _bind(names: dict[str, str], name: str, target: str) -> None:
@@ -105,6 +106,7 @@ class _LexicalScope:
             scope = scope.parent
         return None
 
+
 def _js_regions(tokens: list[Token]) -> tuple[dict[int, int], dict[int, tuple[int, set[str]]]]:
     openings: list[int] = []
     pairs: dict[int, int] = {}
@@ -121,9 +123,7 @@ def _js_regions(tokens: list[Token]) -> tuple[dict[int, int], dict[int, tuple[in
     for i in reversed(range(len(tokens))):
         text = tokens[i].text
         if text in {",", ";", ")", "]", "}"} or (
-            i and tokens[i].line > tokens[i - 1].line and text in {
-                "const", "let", "var", "function", "class", "export", "return",
-            }
+            i and tokens[i].line > tokens[i - 1].line and text in _STATEMENT_STARTERS
         ):
             stops[i] = i
         else:
@@ -156,9 +156,14 @@ def _js_regions(tokens: list[Token]) -> tuple[dict[int, int], dict[int, tuple[in
 
 
 def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
-    builtins = _LexicalScope(None, names={
-        "crypto": "webcrypto", "globalThis": "globalThis", "require": "require",
-    })
+    builtins = _LexicalScope(
+        None,
+        names={
+            "crypto": "webcrypto",
+            "globalThis": "globalThis",
+            "require": "require",
+        },
+    )
     module_scope = _LexicalScope(builtins, function=True)
     pairs, functions = _js_regions(tokens)
     stack = [(len(tokens), module_scope)]
