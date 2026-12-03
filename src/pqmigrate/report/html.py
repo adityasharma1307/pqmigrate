@@ -43,6 +43,10 @@ def _text(value: object) -> str:
     return _INVISIBLE.sub(lambda match: f"\\u{ord(match.group()):04x}", escaped)
 
 
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
 def _location(item: Finding) -> str:
     if item.location.line is None:
         return _text(item.location.path)
@@ -82,7 +86,8 @@ def _top_fixes(findings: Sequence[Finding], limit: int = 5) -> list[str]:
         lines.append(
             f'<li><span class="sev-{severity}">{severity}</span> '
             f"{_text(_LANES[lane])}: {_text(algorithms)} "
-            f'<span class="muted">({len(items)} findings in {files} files)</span><br>'
+            f'<span class="muted">({_plural(len(items), "finding")} in '
+            f"{_plural(files, 'file')})</span><br>"
             f"{_text(fix)}</li>"
         )
     return lines
