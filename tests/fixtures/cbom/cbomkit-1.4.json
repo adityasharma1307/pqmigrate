@@ -1,0 +1,21 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.4",
+  "version": 1,
+  "components": [
+    {
+      "type": "crypto-asset",
+      "bom-ref": "a1",
+      "name": "RSA",
+      "evidence": {"occurrences": [{"location": "app/crypto.py", "line": 5, "additionalContext": "rsa.generate_private_key"}]},
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"variant": "RSA-3072", "primitive": "pke"}}
+    },
+    {
+      "type": "crypto-asset",
+      "bom-ref": "a2",
+      "name": "Ed25519",
+      "evidence": {"occurrences": [{"location": "app/sign.py", "line": 8}]},
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "signature"}}
+    }
+  ]
+}

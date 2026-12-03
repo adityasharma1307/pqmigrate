@@ -1,0 +1,32 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {"tools": [{"name": "pqaudit"}]},
+  "components": [
+    {
+      "type": "library",
+      "name": "example-lib",
+      "components": [
+        {
+          "type": "cryptographic-asset",
+          "name": "X25519",
+          "properties": [{"name": "pqaudit:risk", "value": "high"}],
+          "evidence": {"occurrences": [{"location": "lib/handshake.ts", "line": 14}]},
+          "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "key-agree"}}
+        },
+        {
+          "type": "cryptographic-asset",
+          "name": "X25519MLKEM768",
+          "evidence": {"occurrences": [{"location": "lib/handshake.ts", "line": 15}]},
+          "cryptoProperties": {"assetType": "algorithm"}
+        },
+        {
+          "type": "cryptographic-asset",
+          "name": "ML-DSA-65",
+          "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "signature"}}
+        }
+      ]
+    }
+  ]
+}

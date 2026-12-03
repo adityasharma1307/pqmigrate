@@ -1,0 +1,94 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:00000000-0000-4000-8000-000000000001",
+  "version": 1,
+  "metadata": {"tools": {"components": [{"type": "application", "name": "example-scanner"}]}},
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "alg-rsa-sign",
+      "name": "SHA256withRSA",
+      "evidence": {"occurrences": [
+        {"location": "src/main/java/App.java", "line": 12, "offset": 4},
+        {"location": "src/main/java/Signer.java", "line": 40}
+      ]},
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {"primitive": "signature", "parameterSetIdentifier": "2048", "cryptoFunctions": ["sign", "verify"]}
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "alg-ecdh",
+      "name": "ECDH",
+      "evidence": {"occurrences": [{"location": "src/main/java/Tls.java", "line": 7}]},
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "key-agree", "curve": "secp256r1"}}
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "alg-aes",
+      "name": "AES128-GCM",
+      "evidence": {"occurrences": [{"location": "src/main/java/Box.java", "line": 3}]},
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "ae", "mode": "gcm"}}
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "alg-mlkem",
+      "name": "ML-KEM-768",
+      "evidence": {"occurrences": [{"location": "src/main/java/Kem.java", "line": 9}]},
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "kem", "parameterSetIdentifier": "768"}}
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "alg-rsa-oaep",
+      "name": "RSA",
+      "evidence": {"occurrences": [{"location": "src/main/java/Wrap.java", "line": 21}]},
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "pke", "padding": "oaep"}}
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "key-ec-pub",
+      "name": "ec-public-key",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {"type": "public-key", "algorithmRef": "alg-ecdsa", "value": "KEY-MATERIAL-MUST-NOT-LEAK", "size": 256}
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "alg-ecdsa",
+      "name": "ECDSA",
+      "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "signature", "curve": "secp256r1"}}
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "cert-server",
+      "name": "CN=subject-must-not-leak",
+      "evidence": {"occurrences": [{"location": "deploy/server.crt"}]},
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=subject-must-not-leak",
+          "notValidAfter": "2030-01-02T00:00:00Z",
+          "signatureAlgorithmRef": "alg-rsa-sign",
+          "subjectPublicKeyRef": "key-ec-pub"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "proto-tls",
+      "name": "TLS",
+      "evidence": {"occurrences": [{"location": "deploy/nginx.conf", "line": 30}]},
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {"type": "tls", "version": "1.2", "cipherSuites": [
+          {"name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"},
+          {"name": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"},
+          {"name": "TLS_AES_128_GCM_SHA256"}
+        ]}
+      }
+    }
+  ]
+}

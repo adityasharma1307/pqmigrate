@@ -1,0 +1,38 @@
+# How `ingest_cbom` maps CycloneDX cryptographic-asset names to pqmigrate algorithms.
+# Each pattern is a case-insensitive regular expression searched in the asset name.
+# The first matching entry wins, so hybrids and specific forms come first.
+# `primitives`, when present, limits an entry to those CycloneDX algorithm primitives.
+# `profile` names an entry in profiles.yaml; `cert` and `key` name the asset algorithm
+# used when the same name appears as a certificate or key (see assets.yaml).
+algorithms:
+  - {pattern: 'X25519[-_]?MLKEM[-_]?768', algorithm: X25519MLKEM768, family: kex, profile: hybrid}
+  - {pattern: 'SecP256r1[-_]?MLKEM[-_]?768', algorithm: SecP256r1MLKEM768, family: kex, profile: hybrid}
+  - {pattern: 'SecP384r1[-_]?MLKEM[-_]?1024', algorithm: SecP384r1MLKEM1024, family: kex, profile: hybrid}
+  - {pattern: 'mlkem768x25519', algorithm: mlkem768x25519-sha256, family: kex, profile: hybrid}
+  - {pattern: '(?<![a-z0-9])(?:ML[-_]?KEM|Kyber)', algorithm: ML-KEM, family: kex, profile: ml-kem, cert: ML-KEM, key: ML-KEM}
+  - {pattern: '(?<![a-z0-9])(?:ML[-_]?DSA|Dilithium)', algorithm: ML-DSA, family: signature, profile: ml-dsa, cert: ML-DSA, key: ML-DSA}
+  - {pattern: '(?<![a-z0-9])(?:SLH[-_]?DSA|SPHINCS)', algorithm: SLH-DSA, family: signature, profile: slh-dsa}
+  - {pattern: '(?<![a-z0-9])Ed25519(?![a-z0-9])', algorithm: Ed25519, family: signature, profile: signature, cert: Ed25519, key: Ed25519}
+  - {pattern: '(?<![a-z0-9])Ed448(?![a-z0-9])', algorithm: Ed448, family: signature, profile: signature, cert: Ed448, key: Ed448}
+  - {pattern: '(?<![a-z0-9])EdDSA(?![a-z0-9])', algorithm: EdDSA, family: signature, profile: signature}
+  - {pattern: '(?<![a-z0-9])X25519(?![a-z0-9])', algorithm: X25519, family: kex, profile: agreement, cert: X25519, key: X25519}
+  - {pattern: '(?<![a-z0-9])X448(?![a-z0-9])', algorithm: X448, family: kex, profile: agreement, cert: X448, key: X448}
+  - {pattern: '(?<![a-z0-9])ECDHE?(?![a-z0-9])', algorithm: ECDH, family: kex, profile: agreement, cert: EC, key: EC}
+  - {pattern: '(?<![a-z0-9])ECDSA|withECDSA|(?<![a-z0-9])ES(?:256|384|512)(?![a-z0-9])', algorithm: ECDSA, family: signature, profile: signature, cert: EC, key: EC}
+  - {pattern: '(?<![a-z0-9])DSA(?![a-z0-9])|withDSA', algorithm: DSA, family: signature, profile: signature, cert: DSA, key: DSA}
+  - {pattern: '(?<![a-z0-9])(?:FFDHE[0-9]*|DHE?|Diffie[-_ ]?Hellman)(?![a-z])', algorithm: DH, family: kex, profile: agreement, cert: DH, key: DH}
+  - {pattern: 'withRSA|RSASSA|RSA[-_]PSS|(?<![a-z0-9])(?:RS|PS)(?:256|384|512)(?![a-z0-9])', algorithm: RSA, family: signature, profile: signature, cert: RSA, key: RSA}
+  - {pattern: '(?<![a-z0-9])RSA', primitives: [signature], algorithm: RSA, family: signature, profile: signature, cert: RSA, key: RSA}
+  - {pattern: 'RSAES|RSA[-_]?OAEP', algorithm: RSA, family: cipher, profile: confidentiality, cert: RSA, key: RSA}
+  - {pattern: '(?<![a-z0-9])RSA', primitives: [pke, kem, key-wrap, key-agree], algorithm: RSA, family: cipher, profile: confidentiality, cert: RSA, key: RSA}
+  - {pattern: '(?<![a-z0-9])RSA', algorithm: RSA, family: key, profile: inspect, cert: RSA, key: RSA}
+  - {pattern: '(?<![a-z0-9])(?:EC|ECC)(?![a-z0-9])', algorithm: EC, family: key, profile: inspect, cert: EC, key: EC}
+  - {pattern: '(?<![a-z0-9])AES', algorithm: AES, family: cipher, profile: symmetric}
+  - {pattern: '(?<![a-z0-9])SHA-?256(?![0-9])', algorithm: SHA-256, family: hash, profile: symmetric}
+  - {pattern: '(?<![a-z0-9])SHA-?384(?![0-9])', algorithm: SHA-384, family: hash, profile: symmetric}
+  - {pattern: '(?<![a-z0-9])SHA-?512(?![0-9])', algorithm: SHA-512, family: hash, profile: symmetric}
+# TLS cipher suite names inside protocol assets. Only the key-exchange part is read.
+cipher_suites:
+  - {pattern: '(?<![a-z0-9])ECDHE(?![a-z0-9])', algorithm: ECDH, family: kex, profile: agreement}
+  - {pattern: '(?<![a-z0-9])DHE(?![a-z0-9])', algorithm: DH, family: kex, profile: agreement}
+  - {pattern: '^TLS_RSA_WITH_', algorithm: RSA, family: cipher, profile: confidentiality}

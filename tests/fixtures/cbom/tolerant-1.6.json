@@ -1,0 +1,16 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [
+    null,
+    7,
+    "text",
+    {"type": "cryptographic-asset"},
+    {"type": "cryptographic-asset", "name": 12, "cryptoProperties": "bad"},
+    {"type": "cryptographic-asset", "name": "Mystery-Cipher", "cryptoProperties": {"assetType": "algorithm"}},
+    {"type": "cryptographic-asset", "name": "ECDSA", "evidence": {"occurrences": [{"location": 5}, {"location": "ok.go", "line": -3}, {"location": "ok.go", "line": true}]},
+     "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "signature"}}},
+    {"type": "cryptographic-asset", "name": "cert", "cryptoProperties": {"assetType": "certificate", "certificateProperties": {"notValidAfter": "not a date; rm -rf /"}}},
+    {"type": "cryptographic-asset", "name": "RSA\u001b[31m-terminal-escape", "cryptoProperties": {"assetType": "algorithm"}}
+  ]
+}
