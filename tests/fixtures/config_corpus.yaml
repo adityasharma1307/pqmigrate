@@ -247,11 +247,13 @@ benign:
       # Documentation leftover: ssl_ecdh_curve X25519;
       worker_processes 1;
       server_name ecdhe.example.invalid;
-  - id: app-conf-curve-word
+  - id: app-conf-chart-curve
     path: app.conf
     content: |
-      curve = secp384r1
-      x25519 = true
+      [chart]
+      curve = bezier
+      curve_smoothing = 0.5
+      palette = viridis
   - id: mysql-cnf
     path: my.cnf
     content: |
@@ -283,11 +285,13 @@ benign:
           format = ssh
       [user]
           signingkey = ~/.ssh/signing.pub
-  - id: git-openpgp-key-without-signing
+  - id: git-alias-key-listing
     path: .gitconfig
     content: |
+      [alias]
+          keys = ls-files --stage
       [user]
-          signingkey = ssh-ed25519
+          name = Key Signing Committee
 
   - id: sshd-match-user-rsa
     path: sshd_config
