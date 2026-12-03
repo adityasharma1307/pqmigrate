@@ -88,11 +88,29 @@ class Match:
     argument_index: int = 0
 
 
+CONFIG_FORMATS = frozenset({"ssh", "tls", "openssl", "git"})
+
+
+@dataclass(frozen=True)
+class ConfigRule:
+    """A directive-value rule for a configuration file format."""
+
+    rule: Rule
+    formats: frozenset[str]
+    directives: tuple[str, ...]
+    any: re.Pattern[str]
+    unless: re.Pattern[str] | None = None
+    requires: tuple[tuple[str, re.Pattern[str]], ...] = ()
+    size_from_value: bool = False
+    confidence: Confidence = "high"
+
+
 @dataclass(frozen=True)
 class RuleTable:
     sources: dict[str, Source]
     code: dict[str, dict[str, list[Match]]]
     assets: dict[tuple[str, Family], Rule]
+<<<<<<< HEAD
     profiles: dict[str, Profile] = field(default_factory=dict)
 
 
@@ -107,6 +125,9 @@ def load_data(name: str) -> object:
     if name not in DATA_FILES:
         raise ValueError(f"Unknown data file: {name}")
     return yaml.safe_load(files(__package__).joinpath(name).read_text("utf-8"))
+=======
+    config: tuple[ConfigRule, ...] = ()
+>>>>>>> 92283e2 (Add configuration rule table for SSH, TLS, OpenSSL and git signing)
 
 
 @lru_cache(maxsize=1)
@@ -141,6 +162,7 @@ def load_rules() -> RuleTable:
 
     code: dict[str, dict[str, list[Match]]] = {}
     assets: dict[tuple[str, Family], Rule] = {}
+    config: list[ConfigRule] = []
     ids = set()
     for file in sorted(root.iterdir(), key=lambda entry: entry.name):
         if not file.name.endswith(".yaml") or file.name in DATA_FILES:
@@ -150,6 +172,9 @@ def load_rules() -> RuleTable:
             if rule.id in ids or rule.family not in get_args(Family):
                 raise ValueError(f"Duplicate or invalid rule: {rule.id}")
             ids.add(rule.id)
+            if "config" in row:
+                config.append(_config_rule(rule, row["config"]))
+                continue
             if "matches" not in row:
                 asset = (rule.algorithm, rule.family)
                 if rule.family not in {"key", "cert"} or asset in assets:
@@ -176,4 +201,36 @@ def load_rules() -> RuleTable:
                         symbols.setdefault(name, []).append(
                             Match(rule, argument, entry.get("member", False), index)
                         )
+<<<<<<< HEAD
     return RuleTable(sources, code, assets, profiles)
+=======
+    return RuleTable(sources, code, assets, tuple(config))
+
+
+def _pattern(value: str) -> re.Pattern[str]:
+    return re.compile(value, re.IGNORECASE)
+
+
+def _config_rule(rule: Rule, row: dict) -> ConfigRule:
+    formats = frozenset(row["formats"])
+    confidence = row.get("confidence", "high")
+    if (
+        not formats
+        or not formats <= CONFIG_FORMATS
+        or not row["directives"]
+        or confidence not in get_args(Confidence)
+    ):
+        raise ValueError(f"Invalid config rule: {rule.id}")
+    return ConfigRule(
+        rule=rule,
+        formats=formats,
+        directives=tuple(item.lower() for item in row["directives"]),
+        any=_pattern(row["any"]),
+        unless=_pattern(row["unless"]) if "unless" in row else None,
+        requires=tuple(
+            (key.lower(), _pattern(value)) for key, value in row.get("requires", {}).items()
+        ),
+        size_from_value=bool(row.get("size_from_value", False)),
+        confidence=confidence,
+    )
+>>>>>>> 92283e2 (Add configuration rule table for SSH, TLS, OpenSSL and git signing)
