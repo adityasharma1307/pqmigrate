@@ -369,6 +369,22 @@ positive:
       OQS_KEM *exchange(void) { return OQS_KEM_new(OQS_KEM_alg_ml_kem_768); }
     findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
   - {id: encrypted-pkcs8, path: encrypted.key, asset: encrypted_private, findings: [{rule_id: asset.unknown.key, line: 1}]}
+  - id: cryptography-mlkem-generate
+    path: kem.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import mlkem
+      key = mlkem.MLKEM768PrivateKey.generate()
+    findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+  - id: cryptography-mlkem-optional-import
+    path: kem.py
+    content: |
+      try:
+          from cryptography.hazmat.primitives.asymmetric import mlkem
+      except ImportError:
+          mlkem = None
+      def make():
+          return mlkem.MLKEM1024PrivateKey.generate()
+    findings: [{rule_id: source.ml-kem, line: 6, quantum_status: pq_safe}]
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
@@ -643,6 +659,19 @@ benign:
     content: |
       #define RSA_BITS 2048
       int bits(void) { return RSA_BITS; }
+    findings: []
+  - id: python-local-class-named-mlkem
+    path: example.py
+    content: |
+      try:
+          import yaml
+      except ImportError:
+          yaml = None
+      class mlkem:
+          class MLKEM768PrivateKey:
+              @staticmethod
+              def generate(): return "milk menu"
+      mlkem.MLKEM768PrivateKey.generate()
     findings: []
 
 # Arguable cases moved out of benign (CTO review, item 4): each references or builds an

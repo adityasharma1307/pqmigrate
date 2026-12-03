@@ -174,6 +174,12 @@
   profile: ml-kem
   matches:
     python:
+      - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.generate
+      - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.from_seed_bytes
+      - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PublicKey.from_public_bytes
+      - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PrivateKey.generate
+      - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PrivateKey.from_seed_bytes
+      - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM1024PublicKey.from_public_bytes
       - pqcrypto.kem.ml_kem_512.generate_keypair
       - pqcrypto.kem.ml_kem_768.generate_keypair
       - pqcrypto.kem.ml_kem_1024.generate_keypair
