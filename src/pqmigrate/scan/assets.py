@@ -38,9 +38,7 @@ _SSH_TYPE = re.compile(
 )
 _SSH_HINT = re.compile(rb"(?:ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-nistp)")
 _SSH_B64 = re.compile(rb"[A-Za-z0-9+/]+={0,2}")
-_ASSET_HINT = re.compile(
-    rb"-----BEGIN |ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-nistp"
-)
+_ASSET_HINT = re.compile(rb"-----BEGIN |ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-nistp")
 _DER_PREFIXES = (b"\x30\x81", b"\x30\x82", b"\x30\x83")
 _LOAD_ERRORS = (ValueError, TypeError, UnsupportedAlgorithm)
 _MAX_SSH_LINE = 16_384

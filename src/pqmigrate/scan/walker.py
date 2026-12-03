@@ -28,7 +28,7 @@ def _link(info: os.stat_result) -> bool:
 
 @dataclass(frozen=True)
 class _WalkPolicy:
-    exclude: tuple[str, ...]
+    exclude: tuple[tuple[str, ...], ...]
     on_skip: Callable[[str], None] | None
 
     def skip(self, reason: str) -> None:
@@ -39,14 +39,9 @@ class _WalkPolicy:
         if name.lower() in _SKIP:
             self.skip("ignored_path")
             return True
-        for glob in self.exclude:
-            pattern = glob.removeprefix("./").rstrip("/")
-            patterns = (pattern, pattern[3:]) if pattern.startswith("**/") else (pattern,)
-            if any(
-                fnmatchcase(path, item)
-                or (item.endswith("/**") and fnmatchcase(path, item[:-3]))
-                for item in patterns
-            ):
+        if self.exclude:
+            parts = path.split("/")
+            if any(_glob_matches(parts, pattern) for pattern in self.exclude):
                 self.skip("excluded")
                 return True
         return False
@@ -57,6 +52,18 @@ class _WalkPolicy:
         except OSError:
             self.skip("unreadable")
             return []
+
+
+def _glob_matches(path: list[str], pattern: tuple[str, ...]) -> bool:
+    positions = {0}
+    for glob in pattern:
+        if not positions:
+            return False
+        if glob == "**":
+            positions = set(range(min(positions), len(path) + 1))
+        else:
+            positions = {i + 1 for i in positions if i < len(path) and fnmatchcase(path[i], glob)}
+    return len(path) in positions
 
 
 def _read_file(
@@ -166,9 +173,10 @@ def _walk_posix(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]]:
             return
         if stat.S_ISDIR(info.st_mode):
             yield from _walk_descriptors(_open_directory(name, info, parent), policy)
-        elif not policy.rejects(name, name) and (
-            data := _read_file(name, info, policy, parent)
-        ) is not None:
+        elif (
+            not policy.rejects(name, name)
+            and (data := _read_file(name, info, policy, parent)) is not None
+        ):
             yield name, data
 
 
@@ -226,9 +234,10 @@ def _walk_windows(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]
         if stat.S_ISDIR(info.st_mode):
             parents.enter_context(locked_directory(root))
             yield from _walk_locked_paths(root, policy)
-        elif not policy.rejects(root.name, root.name) and (
-            data := _read_file(root, info, policy)
-        ) is not None:
+        elif (
+            not policy.rejects(root.name, root.name)
+            and (data := _read_file(root, info, policy)) is not None
+        ):
             yield root.name, data
 
 
@@ -236,7 +245,8 @@ def walk(
     path: Path, *, exclude: tuple[str, ...] = (), on_skip: Callable[[str], None] | None = None
 ) -> Iterator[tuple[str, bytes]]:
     """Yield paths relative to a directory root (or just the supplied file's name)."""
-    policy = _WalkPolicy(exclude, on_skip)
+    patterns = tuple(tuple(glob.removeprefix("./").rstrip("/").split("/")) for glob in exclude)
+    policy = _WalkPolicy(patterns, on_skip)
     if any(part.lower() in _SKIP for part in path.parts[bool(path.anchor) :]):
         policy.skip("ignored_path")
         return

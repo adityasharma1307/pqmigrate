@@ -21,6 +21,7 @@ PYTHON_RSA = b"""from cryptography.hazmat.primitives.asymmetric import rsa
 rsa.generate_private_key(key_size=2048, public_exponent=65537)
 """
 
+
 class ScanTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -59,6 +60,14 @@ class ScanTests(unittest.TestCase):
             [(name, len(data)) for name, data in walk(at_limit)], [("exactly.bin", MAX_FILE_BYTES)]
         )
 
+    def test_exclude_recursive_glob_matches_zero_or_more_directories(self):
+        self.write("src/generated.py", PYTHON_RSA)
+        self.write("src/lib/generated.py", PYTHON_RSA)
+        self.write("src/lib/product.py", PYTHON_RSA)
+        result = scan_report(self.root, exclude=("src/**/generated.py",))
+        self.assertEqual(result.skip_reasons, {"excluded": 2})
+        self.assertEqual([item.location.path for item in result.findings], ["src/lib/product.py"])
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFOs are not supported")
     def test_ignores_fifo(self):
         os.mkfifo(self.root / "blocking.py")
@@ -81,9 +90,7 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(scan(target / "escaped" / real.name), [])
         self.assertEqual(scan(target / "loop" / "escaped" / real.name), [])
         self.assertEqual(scan_report(target).skip_reasons, {"symlink": 4})
-        self.assertEqual(
-            scan_report(target / "escaped" / real.name).skip_reasons, {"symlink": 1}
-        )
+        self.assertEqual(scan_report(target / "escaped" / real.name).skip_reasons, {"symlink": 1})
 
     @unittest.skipUnless(os.name == "nt", "Windows share-mode regression")
     def test_windows_directory_cannot_be_replaced_during_walk(self):
@@ -327,8 +334,6 @@ class ScanTests(unittest.TestCase):
         self.assertEqual([item["location"]["path"] for item in payload["findings"]], ["a.py"])
         high = subprocess.run([*args, "--fail-on", "high"], capture_output=True, check=True)
         self.assertIn(b"Scanned 1 file, skipped 2: 2 excluded.", high.stdout)
-        empty = subprocess.run(
-            [*args, "--exclude", "*.py"], capture_output=True, check=True
-        )
+        empty = subprocess.run([*args, "--exclude", "*.py"], capture_output=True, check=True)
         self.assertIn(b"Scanned 0 files, skipped 3: 3 excluded.", empty.stdout)
         self.assertIn(b"0 findings.", empty.stdout)
