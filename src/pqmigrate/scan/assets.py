@@ -1,5 +1,7 @@
 """Extract key and certificate metadata. Never return parsed objects or key bytes."""
 
+import base64
+import binascii
 import io
 import re
 import shlex
@@ -132,6 +134,48 @@ def _key(
     return None
 
 
+def _ssh_field(blob: bytes, offset: int) -> tuple[bytes, int] | None:
+    if offset + 4 > len(blob):
+        return None
+    size = int.from_bytes(blob[offset : offset + 4], "big")
+    end = offset + 4 + size
+    return (blob[offset + 4 : end], end) if end <= len(blob) else None
+
+
+def _openssh_public(block: bytes) -> object | None:
+    """Load the cleartext public key from an openssh-key-v1 block without the private part.
+
+    This avoids private-key validation cost and works for passphrase-protected keys,
+    because the public section is never encrypted.
+    """
+    body = b"".join(
+        line.strip() for line in block.splitlines() if line.strip() and b"-----" not in line
+    )
+    try:
+        raw = base64.b64decode(body, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    magic = b"openssh-key-v1\0"
+    if not raw.startswith(magic):
+        return None
+    offset = len(magic)
+    for _ in range(3):  # cipher name, KDF name, KDF options
+        field = _ssh_field(raw, offset)
+        if field is None:
+            return None
+        offset = field[1]
+    if offset + 4 > len(raw) or int.from_bytes(raw[offset : offset + 4], "big") < 1:
+        return None
+    public = _ssh_field(raw, offset + 4)
+    kind = _ssh_field(public[0], 0) if public is not None else None
+    if public is None or kind is None:
+        return None
+    try:
+        return serialization.load_ssh_public_key(kind[0] + b" " + base64.b64encode(public[0]))
+    except _LOAD_ERRORS:
+        return None
+
+
 def _pem(
     block: bytes, label: bytes, path: str, line: int, offset: int, rules: RuleTable
 ) -> Finding | None:
@@ -139,10 +183,13 @@ def _pem(
         if label in _CERT_LABELS:
             return _certificate(x509.load_pem_x509_certificate(block), path, line, offset, rules)
         if label == b"OPENSSH PRIVATE KEY":
-            key = serialization.load_ssh_private_key(block, password=None).public_key()
-            return _key(key, path, line, offset, "openssh_key", rules)
+            key = _openssh_public(block)
+            return None if key is None else _key(key, path, line, offset, "openssh_key", rules)
         if label in _PRIVATE_LABELS:
-            key = serialization.load_pem_private_key(block, password=None).public_key()
+            # Only the algorithm and size are read, so skip the slow RSA consistency check.
+            key = serialization.load_pem_private_key(
+                block, password=None, unsafe_skip_rsa_key_validation=True
+            ).public_key()
         else:
             key = serialization.load_pem_public_key(block)
         return _key(key, path, line, offset, "pem_key", rules)
