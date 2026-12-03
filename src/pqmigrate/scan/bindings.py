@@ -92,9 +92,13 @@ class _LexicalScope:
     function: bool = False
     names: dict[str, str] = field(default_factory=dict)
     var_scope: "_LexicalScope" = field(init=False, repr=False)
+    module: "_LexicalScope" = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.var_scope = self if self.function or self.parent is None else self.parent.var_scope
+        # The module scope (or the builtins scope itself), used when the hop cap is hit.
+        top = self.parent is None or self.parent.parent is None
+        self.module = self if top else self.parent.module
 
     def resolve(self, name: str) -> str | None:
         scope: _LexicalScope | None = self
@@ -104,6 +108,11 @@ class _LexicalScope:
             if name in scope.names:
                 return scope.names[name]
             scope = scope.parent
+        if scope is not None:
+            # Deeper than the cap: fall back to module-level and builtin names.
+            for outer in (self.module, self.module.parent):
+                if outer is not None and name in outer.names:
+                    return outer.names[name]
         return None
 
 
@@ -161,6 +170,8 @@ def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
         names={
             "crypto": "webcrypto",
             "globalThis": "globalThis",
+            "window": "globalThis",
+            "self": "globalThis",
             "require": "require",
         },
     )

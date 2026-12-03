@@ -312,3 +312,35 @@ class CorpusLabelTests(unittest.TestCase):
                 (root / case["path"]).write_text(case["content"], encoding="utf-8")
                 detected += bool(scan_report(root).findings)
         print(f"Known misses: {len(misses)} tracked, {detected} now detected.")
+
+
+class JavaScriptBlindSpotTests(unittest.TestCase):
+    """E6: window/self aliases and resolution beyond the 64-scope hop cap."""
+
+    def scan_js(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "app.js").write_text(source, encoding="utf-8")
+            return [item.rule_id for item in scan_report(root).findings]
+
+    def test_e6_window_and_self_crypto(self):
+        for host in ("window", "self"):
+            with self.subTest(host=host):
+                found = self.scan_js(
+                    f"{host}.crypto.subtle.generateKey({{name: 'RSA-OAEP'}}, true, ['encrypt']);\n"
+                )
+                self.assertEqual(found, ["source.rsa.encryption"])
+
+    def test_e6_deep_nesting_resolves_module_bindings(self):
+        source = (
+            "const c = require('node:crypto');\n"
+            + "{" * 66
+            + "c.generateKeyPairSync('rsa', {modulusLength: 2048});"
+            + "}" * 66
+            + "\n"
+        )
+        self.assertEqual(self.scan_js(source), ["source.rsa.key"])
+
+    def test_e6_local_self_shadows_global(self):
+        source = "function f() { const self = {crypto: stub}; self.crypto.subtle.generateKey({name: 'ECDSA'}); }\n"
+        self.assertEqual(self.scan_js(source), [])
