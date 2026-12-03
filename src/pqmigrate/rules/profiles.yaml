@@ -57,3 +57,8 @@ unknown:
   quantum_status: unknown
   fix: Check the key and signature algorithms with the certificate issuer.
   source_ids: [nist-ir-8547]
+unknown-key:
+  severity: low
+  quantum_status: unknown
+  fix: An encrypted private key is present, so its algorithm could not be read. Find out which algorithm it uses without sharing the key, and plan to replace it if it is RSA, EC, DSA or EdDSA.
+  source_ids: [nist-ir-8547]

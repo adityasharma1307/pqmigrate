@@ -1,6 +1,8 @@
 """Regression tests for the Cut 1 adversarial review (EDGE.md, findings E1 to E7)."""
 
+import base64
 import json
+import os
 import shutil
 import tempfile
 import time
@@ -177,3 +179,102 @@ class SkipVisibilityTests(unittest.TestCase):
             sorted(item.location.path for item in report.findings),
             [".GIT/app.py", "Node_Modules/app.py"],
         )
+
+
+def _ssh_string(value: bytes) -> bytes:
+    return len(value).to_bytes(4, "big") + value
+
+
+def passphrase_openssh(key) -> bytes:
+    """An openssh-key-v1 file as `ssh-keygen -N` writes it, with a random encrypted part."""
+    public = key.public_key().public_bytes(
+        serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH
+    )
+    blob = base64.b64decode(public.split()[1])
+    body = (
+        b"openssh-key-v1\0"
+        + _ssh_string(b"aes256-ctr")
+        + _ssh_string(b"bcrypt")
+        + _ssh_string(_ssh_string(os.urandom(16)) + (16).to_bytes(4, "big"))
+        + (1).to_bytes(4, "big")
+        + _ssh_string(blob)
+        + _ssh_string(os.urandom(144))
+    )
+    encoded = base64.encodebytes(body).replace(b"\n", b"")
+    lines = [encoded[i : i + 70] for i in range(0, len(encoded), 70)]
+    return b"\n".join(
+        [b"-----BEGIN OPENSSH PRIVATE KEY-----", *lines, b"-----END OPENSSH PRIVATE KEY-----", b""]
+    )
+
+
+class HiddenKeyTests(unittest.TestCase):
+    """E4: encrypted, DER and embedded keys are reported without key material."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def test_e4_keys_are_reported_and_never_printed(self):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pem, der = serialization.Encoding.PEM, serialization.Encoding.DER
+        pkcs8, legacy = (
+            serialization.PrivateFormat.PKCS8,
+            serialization.PrivateFormat.TraditionalOpenSSL,
+        )
+        secret = serialization.BestAvailableEncryption(b"hunter2")
+        plain = serialization.NoEncryption()
+        ed = ed25519.Ed25519PrivateKey.generate()
+        escaped = key.private_bytes(pem, pkcs8, plain).decode().replace("\n", "\\n")
+        files = {
+            "enc_pkcs8.pem": key.private_bytes(pem, pkcs8, secret),
+            "enc_pkcs1.pem": key.private_bytes(pem, legacy, secret),
+            "id_ed25519": passphrase_openssh(ed),
+            "key.der": key.private_bytes(der, pkcs8, plain),
+            "pub.der": key.public_key().public_bytes(
+                der, serialization.PublicFormat.SubjectPublicKeyInfo
+            ),
+            "service-account.json": json.dumps(
+                {
+                    "type": "service_account",
+                    "private_key": key.private_bytes(pem, pkcs8, plain).decode(),
+                }
+            ),
+            ".env": f'PRIVATE_KEY="{escaped}"\n',
+        }
+        for name, data in files.items():
+            (self.root / name).write_bytes(data if isinstance(data, bytes) else data.encode())
+        report = scan_report(self.root)
+        found = {
+            item.location.path: (item.algorithm, item.key_size_bits) for item in report.findings
+        }
+        self.assertEqual(
+            found,
+            {
+                "enc_pkcs8.pem": ("unknown, key present", None),
+                "enc_pkcs1.pem": ("RSA", None),
+                "id_ed25519": ("Ed25519", 256),
+                "key.der": ("RSA", 2048),
+                "pub.der": ("RSA", 2048),
+                "service-account.json": ("RSA", 2048),
+                ".env": ("RSA", 2048),
+            },
+        )
+        self.assertEqual(
+            {item.location.path: item.location.line for item in report.findings}[".env"], 1
+        )
+        encoded = render_json(report) + render_text(report)
+        self.assertNotIn("hunter2", encoded)
+        self.assertNotIn("-----BEGIN", encoded)
+        for data in files.values():
+            text = data.decode("latin-1") if isinstance(data, bytes) else data
+            for line in text.replace("\\n", "\n").splitlines():
+                if len(line) > 40 and "-----" not in line:
+                    self.assertNotIn(line, encoded)
+
+    def test_e4_escaped_scan_is_bounded(self):
+        line = "-----BEGIN PRIVATE KEY-----\\n" * 9_000
+        (self.root / "many.json").write_text(f'{{"k": "{line}"}}\n', encoding="utf-8")
+        start = time.perf_counter()
+        self.assertEqual(scan_report(self.root).findings, [])
+        self.assertLess(time.perf_counter() - start, 3.0)

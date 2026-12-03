@@ -21,3 +21,4 @@
 - {id: asset.ml-dsa.cert, algorithm: ML-DSA, family: cert, profile: unknown}
 - {id: asset.ml-kem.cert, algorithm: ML-KEM, family: cert, profile: unknown}
 - {id: asset.unknown.cert, algorithm: Unknown, family: cert, profile: unknown}
+- {id: asset.unknown.key, algorithm: "unknown, key present", family: key, profile: unknown-key}

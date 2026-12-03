@@ -31,7 +31,15 @@ _PRIVATE_LABELS = {
     b"EC PRIVATE KEY",
     b"DSA PRIVATE KEY",
     b"OPENSSH PRIVATE KEY",
+    b"ENCRYPTED PRIVATE KEY",
 }
+# Legacy encrypted PEM keys name the algorithm in the label; the body stays unread.
+_LEGACY_LABELS = {b"RSA PRIVATE KEY": "RSA", b"EC PRIVATE KEY": "EC", b"DSA PRIVATE KEY": "DSA"}
+UNKNOWN_KEY = "unknown, key present"
+_ESCAPED_BEGIN = re.compile(rb"-----BEGIN ([A-Z0-9 ]{1,32})-----")
+_MAX_ESCAPED_BLOCKS = 64
+_MAX_ESCAPED_BLOCK = 65_536
+_MAX_ESCAPED_LINE = 262_144
 _PUBLIC_LABELS = {b"PUBLIC KEY", b"RSA PUBLIC KEY"}
 _LABELS = _CERT_LABELS | _PRIVATE_LABELS | _PUBLIC_LABELS
 _MARKER = re.compile(rb"^[ \t]*-----(BEGIN|END) ([A-Z0-9 ]{1,32})-----[ \t]*\r?\n?$")
@@ -125,7 +133,7 @@ def _certificate(
 
 
 def _key(
-    key: object, path: str, line: int, offset: int, evidence: EvidenceKind, rules: RuleTable
+    key: object, path: str, line: int | None, offset: int, evidence: EvidenceKind, rules: RuleTable
 ) -> Finding | None:
     algorithm, size = _key_info(key)
     rule = rules.assets.get((algorithm, "key"))
@@ -176,12 +184,59 @@ def _openssh_public(block: bytes) -> object | None:
         return None
 
 
+def _present(algorithm: str, path: str, line: int, offset: int, rules: RuleTable) -> Finding:
+    """A key whose body was not read (encrypted): algorithm from the label, no size."""
+    return rules.assets[algorithm, "key"].finding(path, line, offset, "pem_key")
+
+
+def _escaped(raw: bytes, path: str, line: int, offset: int, rules: RuleTable) -> list[Finding]:
+    """PEM blocks written on one line with escaped newlines (JSON, .env, YAML strings)."""
+    text = raw.replace(b"\\r", b"").replace(b"\\n", b"\n")
+    findings = []
+    for count, match in enumerate(_ESCAPED_BEGIN.finditer(text)):
+        label = match.group(1)
+        if count >= _MAX_ESCAPED_BLOCKS:
+            break
+        if label not in _LABELS:
+            continue
+        end_marker = b"-----END " + label + b"-----"
+        end = text.find(end_marker, match.end(), match.end() + _MAX_ESCAPED_BLOCK)
+        if end < 0:
+            continue
+        block = text[match.start() : end + len(end_marker)] + b"\n"
+        finding = _pem(block, label, path, line, offset + match.start(), rules)
+        if finding is not None:
+            findings.append(finding)
+    return findings
+
+
+def _der(data: bytes, path: str, rules: RuleTable) -> Finding | None:
+    """A whole-file DER SubjectPublicKeyInfo or unencrypted PKCS#8 key."""
+    for load in (
+        serialization.load_der_public_key,
+        lambda raw: serialization.load_der_private_key(
+            raw, password=None, unsafe_skip_rsa_key_validation=True
+        ).public_key(),
+    ):
+        try:
+            key = load(data)
+        except _LOAD_ERRORS:
+            continue
+        return _key(key, path, None, 0, "der_key", rules)
+    return None
+
+
 def _pem(
     block: bytes, label: bytes, path: str, line: int, offset: int, rules: RuleTable
 ) -> Finding | None:
     try:
         if label in _CERT_LABELS:
             return _certificate(x509.load_pem_x509_certificate(block), path, line, offset, rules)
+        if label == b"ENCRYPTED PRIVATE KEY":
+            # PKCS#8 encryption hides the key algorithm; report that a key is present.
+            return _present(UNKNOWN_KEY, path, line, offset, rules)
+        if label in _LEGACY_LABELS and b"Proc-Type: 4,ENCRYPTED" in block:
+            return _present(_LEGACY_LABELS[label], path, line, offset, rules)
         if label == b"OPENSSH PRIVATE KEY":
             key = _openssh_public(block)
             return None if key is None else _key(key, path, line, offset, "openssh_key", rules)
@@ -236,6 +291,8 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
             return [_certificate(x509.load_der_x509_certificate(data), path, None, 0, rules)]
         except _LOAD_ERRORS:
             pass
+        if (finding := _der(data, path, rules)) is not None:
+            return [finding]
     if b"\0" in data:
         return []
 
@@ -254,6 +311,13 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
                     data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules
                 )
                 start = None
+        elif (
+            start is None
+            and b"-----BEGIN " in raw
+            and b"\\n" in raw
+            and len(raw) <= _MAX_ESCAPED_LINE
+        ):
+            findings.extend(_escaped(raw, path, line, offset, rules))
         elif start is None and len(raw) <= _MAX_SSH_LINE and _SSH_HINT.search(raw):
             finding = _ssh(raw, path, line, offset, rules)
         if finding is not None:
