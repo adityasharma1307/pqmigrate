@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from pqmigrate.report import render_json, render_text
-from pqmigrate.scan import scan_report
+from pqmigrate.scan import resolve_root, scan_report
 
 _SEVERITY = ("info", "low", "medium", "high")
 
@@ -27,7 +27,7 @@ def scan_command(
 ) -> None:
     """Scan PATH without executing its contents."""
     try:
-        result = scan_report(path, exclude=exclude)
+        result = scan_report(resolve_root(path), exclude=exclude)
     except FileNotFoundError:
         raise click.ClickException("Scan path does not exist.") from None
     except (OSError, ValueError):

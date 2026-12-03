@@ -1,13 +1,16 @@
 """Regression tests for the Cut 1 adversarial review (EDGE.md, findings E1 to E7)."""
 
+import shutil
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from click.testing import CliRunner
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 
+from pqmigrate.cli import cli
 from pqmigrate.scan import scan_report
 
 _RSA_4096 = None
@@ -67,3 +70,41 @@ class EdgeTests(unittest.TestCase):
         )
         (finding,) = scan_report(self.root).findings
         self.assertEqual((finding.algorithm, finding.evidence_kind), ("Ed25519", "openssh_key"))
+
+
+RSA_SOURCE = (
+    "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+    "rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
+)
+
+
+class SymlinkRootTests(unittest.TestCase):
+    """E2: the temporary root is deliberately not resolved, as on macOS /tmp."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        (self.root / "real" / "p").mkdir(parents=True)
+        (self.root / "real" / "p" / "app.py").write_text(RSA_SOURCE, encoding="utf-8")
+        try:
+            (self.root / "link").symlink_to(self.root / "real", target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"Symlinks not available: {error}")
+
+    def test_e2_symlinked_root_and_ancestor_are_scanned(self):
+        runner = CliRunner()
+        for target in (self.root / "link", self.root / "link" / "p"):
+            with self.subTest(target=target.name):
+                result = runner.invoke(cli, ["scan", str(target), "--fail-on", "low"])
+                self.assertEqual(result.exit_code, 1, result.output)
+                self.assertIn("app.py", result.output)
+
+    def test_e2_unresolvable_root_fails_closed(self):
+        (self.root / "broken").symlink_to(self.root / "missing")
+        (self.root / "loop").symlink_to(self.root / "loop")
+        runner = CliRunner()
+        for name in ("broken", "loop", "missing"):
+            with self.subTest(name=name):
+                result = runner.invoke(cli, ["scan", str(self.root / name), "--fail-on", "low"])
+                self.assertEqual(result.exit_code, 1)
+                self.assertIn("Error:", result.output)

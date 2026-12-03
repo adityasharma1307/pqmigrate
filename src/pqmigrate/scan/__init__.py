@@ -1,5 +1,6 @@
 """Scan a directory or a single file as data."""
 
+import os
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
@@ -28,6 +29,15 @@ def _path_kind(parts: tuple[str, ...]) -> PathKind:
     ):
         return "test"
     return "product"
+
+
+def resolve_root(path: Path) -> Path:
+    """Resolve a user-supplied scan root once, following links in it and its ancestors.
+
+    Links below the root are still refused by the walker. Raises FileNotFoundError when
+    the root does not exist and OSError when it cannot be resolved (for example a loop).
+    """
+    return Path(os.path.realpath(path, strict=True))
 
 
 def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
