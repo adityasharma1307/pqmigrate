@@ -258,3 +258,17 @@
       - dilithium_py.ml_dsa.ML_DSA_65.key_derive
       - dilithium_py.ml_dsa.ML_DSA_87.keygen
       - dilithium_py.ml_dsa.ML_DSA_87.key_derive
+- id: source.liboqs.dynamic-signature
+  algorithm: liboqs, algorithm not statically known
+  family: signature
+  profile: liboqs-dynamic
+  matches:
+    python:
+      - {symbols: [oqs.Signature, oqs.oqs.Signature], dynamic_argument: true}
+- id: source.liboqs.dynamic-kem
+  algorithm: liboqs, algorithm not statically known
+  family: kex
+  profile: liboqs-dynamic
+  matches:
+    python:
+      - {symbols: [oqs.KeyEncapsulation, oqs.oqs.KeyEncapsulation], dynamic_argument: true}

@@ -397,6 +397,13 @@ positive:
     findings:
       - {rule_id: source.x25519.hybrid-component, line: 4, quantum_status: hybrid}
       - {rule_id: source.ml-kem, line: 5, quantum_status: pq_safe}
+  - id: python-oqs-variable-mechanism
+    path: signer.py
+    content: |
+      import oqs
+      def signer(mechanism):
+          return oqs.Signature(mechanism)
+    findings: [{rule_id: source.liboqs.dynamic-signature, line: 3, quantum_status: unknown}]
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
@@ -684,6 +691,14 @@ benign:
               @staticmethod
               def generate(): return "milk menu"
       mlkem.MLKEM768PrivateKey.generate()
+    findings: []
+  - id: python-local-signature-class
+    path: example.py
+    content: |
+      class Signature:
+          def __init__(self, author): self.author = author
+      def sign_letter(name):
+          return Signature(name)
     findings: []
 
 # Arguable cases moved out of benign (CTO review, item 4): each references or builds an

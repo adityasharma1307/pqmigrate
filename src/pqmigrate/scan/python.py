@@ -44,6 +44,9 @@ class PythonCall(NamedTuple):
     literals: tuple[str, ...]
     # True when the module was traced through a helper (scan/pyflow.py), not an import.
     inferred: bool = False
+    # True when there is a first argument and it is not a string literal in the call itself
+    # (a variable, attribute or expression), so the algorithm is not statically known.
+    dynamic_argument: bool = False
 
 
 _IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError"})
@@ -166,6 +169,13 @@ def _check_statements(source: str) -> None:
                 raise SourceSkipped("python_complexity")
 
 
+def _dynamic(node: ast.Call) -> bool:
+    if not node.args:
+        return False
+    argument = node.args[0]
+    return not (isinstance(argument, ast.Constant) and isinstance(argument.value, str))
+
+
 def _calls(source: str) -> Iterator[PythonCall]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
@@ -194,8 +204,12 @@ def _calls(source: str) -> Iterator[PythonCall]:
                 node.col_offset,
                 (literal,) if literal is not None else (),
                 inferred,
+                _dynamic(node),
             )
         elif (traced := indirect.calls.get(id(node))) is not None:
             symbol, literals = traced
             literals = tuple(value for value in literals if len(value) <= 128)
-            yield PythonCall(symbol, node.lineno, node.col_offset, literals, True)
+            dynamic = _dynamic(node)
+            yield PythonCall(
+                symbol, node.lineno, node.col_offset, () if dynamic else literals, True, dynamic
+            )

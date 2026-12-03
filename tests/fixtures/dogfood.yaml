@@ -37,7 +37,8 @@ positive:
 
           def keypair(self):
               return self._lib.Signature(self.name).generate_keypair()
-    findings: [{rule_id: source.ml-dsa, line: 18}]
+    # Cut 3 (b): the mechanism is a variable, so the algorithm is not statically known.
+    findings: [{rule_id: source.liboqs.dynamic-signature, line: 18}]
   - id: helper-returns-classical-module
     path: example.py
     content: |
@@ -47,6 +48,20 @@ positive:
       curve = backend()
       curve.ECDH()
     findings: [{rule_id: source.ecdh, line: 5}]
+  # Moved from benign in Cut 3 (b): a liboqs call with a run-time algorithm is reported.
+  - id: attribute-algorithm-chosen-at-runtime
+    path: example.py
+    content: |
+      class Backend:
+          def __init__(self, name):
+              self.name = name
+              self._lib = self._load()
+          def _load(self):
+              import oqs
+              return oqs
+          def run(self):
+              self._lib.Signature(self.name)
+    findings: [{rule_id: source.liboqs.dynamic-signature, line: 9}]
 benign:
   - id: dilithium-py-prestandard-not-matched
     path: example.py
@@ -114,19 +129,6 @@ benign:
               return oqs
           def run(self):
               self._lib.Signature("ML-DSA-65")
-    findings: []
-  - id: attribute-algorithm-chosen-at-runtime
-    path: example.py
-    content: |
-      class Backend:
-          def __init__(self, name):
-              self.name = name
-              self._lib = self._load()
-          def _load(self):
-              import oqs
-              return oqs
-          def run(self):
-              self._lib.Signature(self.name)
     findings: []
 
 # Direct (not traced) use of dilithium-py, matched by symbol with high confidence.

@@ -218,16 +218,20 @@ def detect_source(
     if language == "python":
         for call in calls(text):
             for match in matches.get(call.symbol, ()):
-                if match.argument is None or (
+                if match.dynamic_argument:
+                    if not call.dynamic_argument:
+                        continue
+                elif match.argument is not None and not (
                     call.literals
                     and all(match.argument.fullmatch(value) for value in call.literals)
                 ):
-                    yield match.rule.finding(
-                        path,
-                        call.line,
-                        call.position,
-                        "source",
-                        confidence="medium" if call.inferred else "high",
-                    )
+                    continue
+                yield match.rule.finding(
+                    path,
+                    call.line,
+                    call.position,
+                    "source",
+                    confidence="medium" if call.inferred else "high",
+                )
     else:
         yield from _token_findings(text, language, path, matches)

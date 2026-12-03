@@ -86,3 +86,8 @@ hybrid-component:
   quantum_status: hybrid
   fix: The same file also uses ML-KEM, so this looks like the classical half of a hybrid key exchange. Keep it paired with ML-KEM; do not remove the ML-KEM half. If this exchange can also run without ML-KEM, treat that path as classical.
   source_ids: [nist-fips-203, ietf-rfc-10024]
+liboqs-dynamic:
+  severity: info
+  quantum_status: unknown
+  fix: liboqs is called with an algorithm name chosen at run time, so the scanner cannot tell which algorithm this is. Check which mechanism names can reach this call; liboqs also offers draft and non-standard algorithms.
+  source_ids: [nist-ir-8547]

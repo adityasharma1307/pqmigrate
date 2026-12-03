@@ -86,6 +86,9 @@ class Match:
     argument: re.Pattern[str] | None = None
     member: bool = False
     argument_index: int = 0
+    # Matches only when the first argument is not a literal (Python): the algorithm is
+    # chosen at run time.
+    dynamic_argument: bool = False
 
 
 CONFIG_FORMATS = frozenset({"ssh", "tls", "openssl", "git"})
@@ -187,6 +190,9 @@ def load_rules() -> RuleTable:
                         symbols.setdefault(entry, []).append(Match(rule))
                         continue
                     argument = re.compile(entry["argument"]) if "argument" in entry else None
+                    dynamic = entry.get("dynamic_argument", False) is True
+                    if dynamic and (language != "python" or argument is not None):
+                        raise ValueError(f"Invalid dynamic_argument match for {rule.id}")
                     for symbol in entry["symbols"]:
                         name, index = (
                             (symbol, 0)
@@ -196,7 +202,7 @@ def load_rules() -> RuleTable:
                         if type(index) is not int or index < 0 or index and argument is None:
                             raise ValueError(f"Invalid argument index for {rule.id}: {name}")
                         symbols.setdefault(name, []).append(
-                            Match(rule, argument, entry.get("member", False), index)
+                            Match(rule, argument, entry.get("member", False), index, dynamic)
                         )
     return RuleTable(sources, code, assets, profiles, tuple(config))
 
