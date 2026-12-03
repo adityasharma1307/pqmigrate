@@ -395,3 +395,20 @@ class PlanSkipTests(unittest.TestCase):
         (self.root / "long.py").unlink()
         output = CliRunner().invoke(cli, ["plan", str(self.root)]).output
         self.assertIn("Nothing to migrate was found", output)
+
+    def test_arguable_cases_are_tracked_separately_and_benign_is_honest(self):
+        corpus = yaml.safe_load(
+            (Path(__file__).parent / "fixtures" / "corpus.yaml").read_text(encoding="utf-8")
+        )
+        arguable = {case["id"] for case in corpus["arguable"]}
+        self.assertEqual(
+            arguable, {"python-unbound-method", "js-dynamic-prefix", "js-wrong-literal-position"}
+        )
+        benign = {case["id"] for case in corpus["benign"]}
+        self.assertFalse(arguable & benign)
+        self.assertGreaterEqual(len(benign), 42)
+        for case in corpus["benign"] + corpus["arguable"]:
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                (root / case["path"]).write_text(case["content"], encoding="utf-8")
+                self.assertEqual(scan_report(root).findings, [], case["id"])
