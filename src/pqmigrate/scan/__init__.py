@@ -9,6 +9,7 @@ from pqmigrate.model import Finding, PathKind
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.assets import detect_assets
 from pqmigrate.scan.result import ScanResult, SourceSkipped
+from pqmigrate.scan.signatures import detect_signatures
 from pqmigrate.scan.source import detect_source, source_hints
 from pqmigrate.scan.walker import walk
 
@@ -57,6 +58,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     root_parts = tuple(part.lower() for part in path.absolute().parts)
     for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
         assets = list(detect_assets(data, location, rules))
+        assets.extend(detect_signatures(data, location, rules))
         try:
             source = list(detect_source(data, location, rules, hints))
         except SourceSkipped as error:

@@ -1,0 +1,49 @@
+# Algorithms that sign release artefacts, read from signature-file headers only.
+# Each rule uses a profile from profiles.yaml, which carries the source ids.
+rules:
+  - {id: artefact.rsa.signature, algorithm: RSA, profile: signature}
+  - {id: artefact.dsa.signature, algorithm: DSA, profile: signature}
+  - {id: artefact.ecdsa.signature, algorithm: ECDSA, profile: signature}
+  - {id: artefact.ed25519.signature, algorithm: Ed25519, profile: signature}
+  - {id: artefact.ed448.signature, algorithm: Ed448, profile: signature}
+  - {id: artefact.ml-dsa.signature, algorithm: ML-DSA, profile: ml-dsa}
+  - {id: artefact.slh-dsa.signature, algorithm: SLH-DSA, profile: slh-dsa}
+  - {id: artefact.hybrid.signature, algorithm: Hybrid, profile: hybrid-signature}
+  - {id: artefact.unknown.signature, algorithm: Unknown, profile: unknown}
+# OpenPGP public-key algorithm ids that can sign (RFC 9580, section 9.1).
+# Ids not listed here are reported as Unknown rather than guessed.
+openpgp:
+  1: RSA
+  3: RSA
+  17: DSA
+  19: ECDSA
+  22: Ed25519
+  27: Ed25519
+  28: Ed448
+# OpenSSH key and signature type names.
+ssh:
+  ssh-rsa: RSA
+  rsa-sha2-256: RSA
+  rsa-sha2-512: RSA
+  ssh-dss: DSA
+  ecdsa-sha2-nistp256: ECDSA
+  ecdsa-sha2-nistp384: ECDSA
+  ecdsa-sha2-nistp521: ECDSA
+  sk-ecdsa-sha2-nistp256@openssh.com: ECDSA
+  ssh-ed25519: Ed25519
+  sk-ssh-ed25519@openssh.com: Ed25519
+  ssh-ed448: Ed448
+  ssh-mldsa44-ed25519: ML-DSA-44 + Ed25519
+# Sigstore DSSE `keyid` hints, as qknot writes them. The bundle spec says keyid is not
+# used for verification, so findings from these hints are low confidence.
+dsse_keyids:
+  ed25519: Ed25519
+  ecdsa-p256: ECDSA
+  ecdsa-p384: ECDSA
+  rsa-2048: RSA
+  rsa-4096: RSA
+  ml-dsa-44: ML-DSA-44
+  ml-dsa-65: ML-DSA-65
+  ml-dsa-87: ML-DSA-87
+  slh-dsa-128s: SLH-DSA-128s
+  slh-dsa-128f: SLH-DSA-128f
