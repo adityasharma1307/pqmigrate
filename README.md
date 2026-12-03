@@ -19,24 +19,29 @@ Below is real output from a scan of [qknot](https://github.com/adityasharma1307/
 ```text
 $ pqmigrate scan qknot --exclude 'tests/**'
 Scanned 148 files, skipped 4: 1 excluded, 1 ignored path, 2 over 5 MB.
-42 findings.
+49 findings.
+
+Not scanned, so cryptography here is not reported:
+"data/npm_frame_2026-07-30.txt": over 5 MB
+"data/pypi_2026-07-30.jsonl": over 5 MB
 
 Product code:
+"release/qknot-0.1.1.bundle.json": [info] Ed25519 + ML-DSA-87 (signature; hybrid; low confidence) [artefact.hybrid.signature]
+  Sources: nist-fips-204, ietf-ssh-composite-draft-01
 "release/registration/fulcio_root_0.der": [medium] EC (cert; broken_by_shor; high confidence; forge_later; 384 bits; expires 2031-02-23T03:20:29Z; issuer signature ECDSA-SHA384) [asset.ec.cert]
   Review the subject key and issuer signature. Coordinate migration with the issuer and relying parties.
   Sources: nist-ir-8547, nist-fips-204, nist-fips-205
+"src/qknot/audit/capability.py":122: [info] ML-DSA (signature; pq_safe; medium confidence) [source.ml-dsa]
+  Sources: nist-fips-204
 "src/qknot/signing/backends.py":168: [medium] Ed25519 (signature; broken_by_shor; high confidence; forge_later) [source.ed25519]
-  Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first.
-  Sources: nist-ir-8547, nist-fips-204, nist-fips-205
-"src/qknot/signing/rekor.py": [info] SHA-256 (4 uses) [source.sha256]
-"src/qknot/signing/rekor.py":203: [medium] ECDSA (signature; broken_by_shor; high confidence; forge_later) [source.ecdsa]
   Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first.
   Sources: nist-ir-8547, nist-fips-204, nist-fips-205
 ...
 ```
 
-qknot also signs with ML-DSA, but it uses a library that is not in the rule
-table yet, so that post-quantum code does not appear above.
+`pqmigrate scan qknot --fail-on high` exits 1 because those two files in `data/`
+exceed 5 MB, even though the scan found no high-severity findings. Pass
+`--allow-skips` if you want to accept that gap.
 
 ## Output formats
 
@@ -46,13 +51,15 @@ pqmigrate scan . --format sarif -o results.sarif # SARIF 2.1.0, for code scannin
 pqmigrate scan . --format cbom -o crypto.cdx.json # CycloneDX 1.6 CBOM
 pqmigrate scan . --format json
 pqmigrate scan . --exclude 'vendor/**' --fail-on high
+pqmigrate scan . --ingest other.cbom.json --format html -o report.html
 ```
 
 The HTML report shows counts per lane, the most common fixes, product code
 separately from tests and fixtures, and how many files were skipped and why.
 The CBOM records each finding as a `cryptographic-asset` component with its file
 and line. Reports never include key material, certificate subjects, or source
-snippets. `--fail-on` exits 1 when any finding is at or above that severity.
+snippets. `--fail-on` exits 1 when any finding is at or above that severity, and also
+when some files could not be scanned, unless `--allow-skips` is set.
 
 ## What it reads
 
@@ -67,6 +74,8 @@ snippets. `--fail-on` exits 1 when any finding is at or above that severity.
 - `openssl.cnf` and other `.cnf` files: `Groups` and `Curves`, and
   `default_bits` in `[req]`.
 - `.gitconfig`: commit and tag signing with SSH, OpenPGP or X.509 keys.
+- Release artefacts (`.sig`, `.asc`, and related bundles): which algorithm signed them.
+- Other tools' CycloneDX 1.4-1.6 CBOMs, via `--ingest`.
 
 ## Two lanes
 
@@ -112,7 +121,7 @@ scan process starts in a temporary directory and `path` is resolved against the
 workspace, so a repository cannot shadow the scanner's imports. Code-scanning
 file links are relative to the directory that was scanned, so leave `path` at
 the repository root (the default) unless you want those links to start under a
-subdirectory. Inputs: `path`, `fail-on`, `sarif-file`, `upload-sarif` (set
+subdirectory. Inputs: `path`, `fail-on`, `allow-skips`, `sarif-file`, `upload-sarif` (set
 `"false"` when code scanning is not available, for example on a private
 repository without GitHub Advanced Security), `category`, and `python-version`.
 It needs no secrets.
@@ -132,7 +141,7 @@ files over 200,000 tokens are skipped and counted.
 ## Speed
 
 On Linux x86-64 with Python 3.13.5, a synthetic tree of 50,000 small files
-(100 with findings) scanned in 0.61 s, excluding the time to create it. Run
+(100 with findings) scanned in 0.62 s, excluding the time to create it. Run
 `python benchmarks/scan.py` to reproduce this and the 5 MB parser cases.
 
 ## License
