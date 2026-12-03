@@ -81,3 +81,8 @@ git-signing:
   quantum_status: unknown
   fix: Check which key signs commits and tags. OpenPGP and X.509 signing keys in common use today are RSA or elliptic-curve keys.
   source_ids: [nist-ir-8547, nist-fips-204]
+hybrid-component:
+  severity: info
+  quantum_status: hybrid
+  fix: The same file also uses ML-KEM, so this looks like the classical half of a hybrid key exchange. Keep it paired with ML-KEM; do not remove the ML-KEM half. If this exchange can also run without ML-KEM, treat that path as classical.
+  source_ids: [nist-fips-203, ietf-rfc-10024]
