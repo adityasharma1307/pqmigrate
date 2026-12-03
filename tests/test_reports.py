@@ -81,7 +81,7 @@ class ReportFormatTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
-        cls.root = Path(cls.directory.name)
+        cls.root = Path(cls.directory.name).resolve()
         cls.secrets = write_tree(cls.root)
         cls.result = scan_report(cls.root)
 
@@ -138,13 +138,13 @@ class ReportFormatTests(unittest.TestCase):
 
     def test_empty_scan_is_valid(self):
         with tempfile.TemporaryDirectory() as directory:
-            result = scan_report(Path(directory))
+            result = scan_report(Path(directory).resolve())
         cbom_validator().validate(build_cbom(result))
         sarif_validator().validate(build_sarif(result))
 
     def test_unusual_paths_stay_valid(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             (root / "dir with space").mkdir()
             (root / "dir with space" / "café #1%.py").write_text(PYTHON_RSA, encoding="utf-8")
             result = scan_report(root)

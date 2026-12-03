@@ -85,9 +85,10 @@ class HtmlReportTests(unittest.TestCase):
 
     def test_self_contained(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             secrets = write_tree(root)
             output = render_html(scan_report(root))
+        self.assertIn("src/app.py:2", output)
         lowered = output.lower()
         for marker in ("<script", "<link", "<img", "<iframe", "@import", "url(", " src="):
             self.assertNotIn(marker, lowered)

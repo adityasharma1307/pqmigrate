@@ -15,7 +15,7 @@ CORPUS = yaml.safe_load(
 
 
 def _scan_case(case, directory: str):
-    root = Path(directory)
+    root = Path(directory).resolve()
     path = root / case["path"]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(case["content"], encoding="utf-8")
@@ -52,14 +52,14 @@ class ConfigCorpusTests(unittest.TestCase):
         case = next(item for item in CORPUS["positive"] if item["id"] == "git-ssh-rsa-literal")
         with tempfile.TemporaryDirectory() as directory:
             _scan_case(case, directory)
-            report = scan_report(Path(directory))
+            report = scan_report(Path(directory).resolve())
         for output in (render_text(report), render_json(report)):
             self.assertNotIn("AAAAB3Nza", output)
         self.assertEqual(json.loads(render_json(report))["findings"][0]["algorithm"], "RSA")
 
     def test_binary_and_unrelated_files_are_ignored(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             (root / "sshd_config").write_bytes(b"KexAlgorithms diffie-hellman-group14-sha1\0")
             (root / "notes.txt").write_text("KexAlgorithms diffie-hellman-group14-sha1\n")
             self.assertEqual(scan(root), [])
