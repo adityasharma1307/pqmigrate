@@ -30,7 +30,6 @@ ietf-ssh-composite-draft-01:
   title: "IETF Internet-Draft: Post-Quantum Composite Signatures in SSH, revision 01"
   published: "2026-11-17"
   url: https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs-01
-<<<<<<< HEAD
 nist-fips-186-5:
   title: "NIST FIPS 186-5: Digital Signature Standard (DSS)"
   published: "2023-02-03"
@@ -75,9 +74,3 @@ dilithium-py:
   published: "2026-10-13"
   url: https://pypi.org/project/dilithium-py/
   scope: The page states the package is an educational implementation, not side-channel resistant, and not for cryptographic applications.
-=======
-openssh-release-notes:
-  title: "OpenSSH release notes (10.0 made mlkem768x25519-sha256 the default key agreement)"
-  published: "2025-04-09"
-  url: https://www.openssh.com/releasenotes.html
->>>>>>> 92283e2 (Add configuration rule table for SSH, TLS, OpenSSL and git signing)

@@ -110,8 +110,8 @@ class RuleTable:
     sources: dict[str, Source]
     code: dict[str, dict[str, list[Match]]]
     assets: dict[tuple[str, Family], Rule]
-<<<<<<< HEAD
     profiles: dict[str, Profile] = field(default_factory=dict)
+    config: tuple[ConfigRule, ...] = ()
 
 
 # Bundled YAML files that hold data other than detection rules.
@@ -125,9 +125,6 @@ def load_data(name: str) -> object:
     if name not in DATA_FILES:
         raise ValueError(f"Unknown data file: {name}")
     return yaml.safe_load(files(__package__).joinpath(name).read_text("utf-8"))
-=======
-    config: tuple[ConfigRule, ...] = ()
->>>>>>> 92283e2 (Add configuration rule table for SSH, TLS, OpenSSL and git signing)
 
 
 @lru_cache(maxsize=1)
@@ -201,10 +198,7 @@ def load_rules() -> RuleTable:
                         symbols.setdefault(name, []).append(
                             Match(rule, argument, entry.get("member", False), index)
                         )
-<<<<<<< HEAD
-    return RuleTable(sources, code, assets, profiles)
-=======
-    return RuleTable(sources, code, assets, tuple(config))
+    return RuleTable(sources, code, assets, profiles, tuple(config))
 
 
 def _pattern(value: str) -> re.Pattern[str]:
@@ -233,4 +227,3 @@ def _config_rule(rule: Rule, row: dict) -> ConfigRule:
         size_from_value=bool(row.get("size_from_value", False)),
         confidence=confidence,
     )
->>>>>>> 92283e2 (Add configuration rule table for SSH, TLS, OpenSSL and git signing)

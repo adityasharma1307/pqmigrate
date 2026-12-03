@@ -1,0 +1,191 @@
+# Configuration cases, each scanned alone. Key literals below are fake placeholders.
+positive:
+  - id: sshd-classical-kex
+    path: sshd_config
+    content: |
+      Port 22
+      KexAlgorithms curve25519-sha256,ecdh-sha2-nistp256,diffie-hellman-group16-sha512
+    findings: [{rule_id: config.ssh.kex.dh, line: 2}, {rule_id: config.ssh.kex.ecdh, line: 2}]
+  - id: sshd-hybrid-kex
+    path: sshd_config
+    content: |
+      KexAlgorithms mlkem768x25519-sha256,curve25519-sha256
+    findings: [{rule_id: config.ssh.kex.mlkem768x25519, line: 1}]
+  - id: sshd-host-keys
+    path: etc/ssh/sshd_config
+    content: |
+      HostKey /etc/ssh/ssh_host_rsa_key
+      HostKey /etc/ssh/ssh_host_ecdsa_key
+      HostKey /etc/ssh/ssh_host_ed25519_key
+      #HostKey /etc/ssh/ssh_host_dsa_key
+    findings:
+      - {rule_id: config.ssh.hostkey.rsa, line: 1}
+      - {rule_id: config.ssh.hostkey.ecdsa, line: 2}
+      - {rule_id: config.ssh.hostkey.ed25519, line: 3}
+  - id: sshd-dropin-equals
+    path: sshd_config.d/10-crypto.conf
+    content: |
+      KexAlgorithms=+diffie-hellman-group14-sha256
+    findings: [{rule_id: config.ssh.kex.dh, line: 1}]
+  - id: ssh-client-hostkey-algorithms
+    path: ssh_config
+    content: |
+      Host build
+        HostKeyAlgorithms ssh-ed25519,ssh-mldsa44-ed25519@openssh.com
+        PubkeyAcceptedAlgorithms rsa-sha2-512,ssh-dss
+    findings:
+      - {rule_id: config.ssh.hostkey.ed25519, line: 2}
+      - {rule_id: config.ssh.hostkey.mldsa44-ed25519, line: 2}
+      - {rule_id: config.ssh.hostkey.dsa, line: 3}
+      - {rule_id: config.ssh.hostkey.rsa, line: 3}
+  - id: nginx-ecdh-curve
+    path: nginx.conf
+    content: |
+      server {
+          listen 443 ssl;
+          ssl_ecdh_curve X25519:prime256v1:secp384r1;
+      }
+    findings: [{rule_id: config.tls.groups.ecdh, line: 3}]
+  - id: nginx-hybrid-groups
+    path: sites-enabled/site.conf
+    content: |
+      ssl_conf_command Groups X25519MLKEM768:X25519;
+    findings: [{rule_id: config.tls.groups.hybrid, line: 1}]
+  - id: apache-curves-and-ffdhe
+    path: conf.d/ssl.conf
+    content: |
+      <VirtualHost *:443>
+        SSLOpenSSLConfCmd Curves X25519:secp256r1
+        SSLOpenSSLConfCmd Groups ffdhe2048
+      </VirtualHost>
+    findings: [{rule_id: config.tls.groups.ecdh, line: 2}, {rule_id: config.tls.groups.ffdhe, line: 3}]
+  - id: openssl-groups-and-req
+    path: openssl.cnf
+    content: |
+      [ system_default_sect ]
+      Groups = X25519:P-256
+      [ req ]
+      default_bits = 2048
+    findings:
+      - {rule_id: config.tls.groups.ecdh, line: 2}
+      - {rule_id: config.openssl.req.rsa, line: 4, key_size_bits: 2048}
+  - id: openssl-hybrid-groups
+    path: openssl.cnf
+    content: |
+      [ system_default_sect ]
+      Groups = ?X25519MLKEM768 / X25519
+    findings: [{rule_id: config.tls.groups.hybrid, line: 2}]
+  - id: openssl-pure-mlkem
+    path: etc/ssl/openssl.cnf
+    content: |
+      [tls]
+      Groups = MLKEM1024
+    findings: [{rule_id: config.tls.groups.ml-kem, line: 2}]
+  - id: git-ssh-ed25519-path
+    path: .gitconfig
+    content: |
+      [gpg]
+          format = ssh
+      [user]
+          signingkey = ~/.ssh/id_ed25519.pub
+      [commit]
+          gpgsign = true
+    findings: [{rule_id: config.git.ssh.ed25519, line: 4}]
+  - id: git-ssh-rsa-literal
+    path: gitconfig
+    content: |
+      [gpg]
+          format = ssh
+      [user]
+          signingkey = key::ssh-rsa AAAAB3NzaFAKEPLACEHOLDERKEY
+    findings: [{rule_id: config.git.ssh.rsa, line: 4}]
+  - id: git-openpgp-default
+    path: .gitconfig
+    content: |
+      [user]
+          signingkey = 0x0123456789ABCDEF
+      [commit]
+          gpgSign = true
+    findings: [{rule_id: config.git.openpgp, line: 4}]
+  - id: git-x509-bare-boolean
+    path: team.gitconfig
+    content: |
+      [gpg]
+          format = x509
+      [tag]
+          gpgSign
+    findings: [{rule_id: config.git.x509, line: 4}]
+benign:
+  - id: sshd-commented-kex
+    path: sshd_config
+    content: |
+      Port 22
+      # KexAlgorithms curve25519-sha256
+      PasswordAuthentication no
+      Ciphers aes256-gcm@openssh.com
+  - id: sshd-removal
+    path: sshd_config
+    content: |
+      KexAlgorithms -diffie-hellman-group1-sha1
+  - id: ssh-client-identity-file
+    path: ssh_config
+    content: |
+      Host rsa-server
+        IdentityFile ~/.ssh/id_rsa
+        HostKeyAlias ecdsa-host
+  - id: readme-mentions-sshd
+    path: README.md
+    content: |
+      Set `KexAlgorithms curve25519-sha256` in sshd_config.
+  - id: conf-comment
+    path: notes.conf
+    content: |
+      # ssl_ecdh_curve X25519;
+      worker_processes 1;
+  - id: nginx-auto-curve
+    path: nginx.conf
+    content: |
+      ssl_ecdh_curve auto;
+      ssl_protocols TLSv1.3;
+      ssl_certificate /etc/ssl/rsa_cert.pem;
+  - id: app-conf-curve-word
+    path: app.conf
+    content: |
+      curve = secp384r1
+      x25519 = true
+  - id: mysql-cnf
+    path: my.cnf
+    content: |
+      [mysqld]
+      ssl-cipher = ECDHE-RSA-AES256-GCM-SHA384
+      [client]
+      groups = wheel
+  - id: openssl-bits-outside-req
+    path: openssl.cnf
+    content: |
+      [ CA_default ]
+      default_days = 365
+      default_md = sha256
+  - id: git-no-signing
+    path: .gitconfig
+    content: |
+      [user]
+          name = RSA Ed25519 Fan
+          email = rsa@example.invalid
+  - id: git-signing-off
+    path: .gitconfig
+    content: |
+      [commit]
+          gpgsign = false
+  - id: git-ssh-unknown-key
+    path: .gitconfig
+    content: |
+      [gpg]
+          format = ssh
+      [user]
+          signingkey = ~/.ssh/signing.pub
+  - id: git-openpgp-key-without-signing
+    path: .gitconfig
+    content: |
+      [user]
+          signingkey = ssh-ed25519

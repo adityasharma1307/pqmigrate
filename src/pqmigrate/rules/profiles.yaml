@@ -57,7 +57,6 @@ unknown:
   quantum_status: unknown
   fix: Check the key and signature algorithms with the certificate issuer.
   source_ids: [nist-ir-8547]
-<<<<<<< HEAD
 unknown-key:
   severity: low
   quantum_status: unknown
@@ -68,7 +67,6 @@ ml-dsa-educational:
   quantum_status: pq_safe
   fix: This is ML-DSA (FIPS 204), which is progress, but dilithium-py describes itself as an educational implementation that is not side-channel resistant and must not be used for cryptographic applications. For production signing, use a maintained library such as OpenSSL 3.5 or liboqs. The same package also contains the pre-standard CRYSTALS-Dilithium round 3 code in dilithium_py.dilithium, which this rule does not match.
   source_ids: [nist-fips-204, dilithium-py]
-=======
 ssh-hybrid:
   severity: info
   quantum_status: hybrid
@@ -79,4 +77,3 @@ git-signing:
   quantum_status: unknown
   fix: Check which key signs commits and tags. OpenPGP and X.509 signing keys in common use today are RSA or elliptic-curve keys.
   source_ids: [nist-ir-8547, nist-fips-204]
->>>>>>> 92283e2 (Add configuration rule table for SSH, TLS, OpenSSL and git signing)
