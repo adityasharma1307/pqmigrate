@@ -1,0 +1,51 @@
+name: Action
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  self-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan this repository
+        id: scan
+        uses: ./
+        with:
+          # Code scanning needs a public repository or GitHub Advanced Security.
+          upload-sarif: ${{ !github.event.repository.private && github.event_name == 'push' }}
+      - name: Check the SARIF report
+        env:
+          SARIF_FILE: ${{ steps.scan.outputs.sarif-file }}
+        run: |
+          python - <<'PY'
+          import json, os
+          report = json.load(open(os.environ["SARIF_FILE"], encoding="utf-8"))
+          assert report["version"] == "2.1.0", report["version"]
+          results = report["runs"][0]["results"]
+          assert results, "the fixtures should produce findings"
+          print(f"{len(results)} results")
+          PY
+      - name: Scan with a threshold that must trip
+        id: threshold
+        continue-on-error: true
+        uses: ./
+        with:
+          fail-on: info
+          sarif-file: threshold.sarif
+          upload-sarif: "false"
+      - name: Check that fail-on failed the step
+        env:
+          OUTCOME: ${{ steps.threshold.outcome }}
+          EXIT_CODE: ${{ steps.threshold.outputs.exit-code }}
+        run: test "$OUTCOME" = failure && test "$EXIT_CODE" = 1
