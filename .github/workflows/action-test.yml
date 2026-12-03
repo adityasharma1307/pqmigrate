@@ -49,3 +49,26 @@ jobs:
           OUTCOME: ${{ steps.threshold.outcome }}
           EXIT_CODE: ${{ steps.threshold.outputs.exit-code }}
         run: test "$OUTCOME" = failure && test "$EXIT_CODE" = 1
+
+  import-shadow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Plant shadow packages in the checkout
+        run: |
+          mkdir -p click yaml
+          printf '%s\n' 'from pathlib import Path' 'Path("SHADOW_CANARY").write_text("imported")' > click/__init__.py
+          cp click/__init__.py yaml/__init__.py
+      - name: Scan with shadows on the default working directory
+        uses: ./
+        with:
+          upload-sarif: "false"
+          sarif-file: shadow.sarif
+      - name: Shadows must not have been imported
+        run: |
+          test ! -e SHADOW_CANARY
+          test ! -e click/SHADOW_CANARY
+          test ! -e yaml/SHADOW_CANARY
+          python -I -c 'import json, pathlib; json.loads(pathlib.Path("shadow.sarif").read_text(encoding="utf-8"))'

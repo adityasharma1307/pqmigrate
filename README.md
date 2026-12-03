@@ -106,11 +106,16 @@ jobs:
           fail-on: high  # optional
 ```
 
-The action installs pqmigrate from its own checkout with pip, scans the
-repository, and uploads the SARIF file to code scanning. Inputs: `path`,
-`fail-on`, `sarif-file`, `upload-sarif` (set `"false"` when code scanning is not
-available, for example on a private repository without GitHub Advanced
-Security), `category`, and `python-version`. It needs no secrets.
+The action installs pqmigrate from its own checkout into a temporary virtual
+environment and runs the installed `pqmigrate` command, not `python -m`. The
+scan process starts in a temporary directory and `path` is resolved against the
+workspace, so a repository cannot shadow the scanner's imports. Code-scanning
+file links are relative to the directory that was scanned, so leave `path` at
+the repository root (the default) unless you want those links to start under a
+subdirectory. Inputs: `path`, `fail-on`, `sarif-file`, `upload-sarif` (set
+`"false"` when code scanning is not available, for example on a private
+repository without GitHub Advanced Security), `category`, and `python-version`.
+It needs no secrets.
 
 ## Limits
 

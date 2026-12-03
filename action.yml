@@ -6,14 +6,15 @@ branding:
 inputs:
   path:
     description: >-
-      Directory to scan, relative to the workspace. Code-scanning links are relative to this
-      directory, so scan the repository root for correct file links.
+      Directory to scan, relative to the workspace (absolute paths are also accepted).
+      Code-scanning links are relative to this directory, so scan the repository root
+      for correct file links.
     default: .
   fail-on:
     description: Fail the step when a finding is at or above this severity (info, low, medium, high). Empty disables.
     default: ""
   sarif-file:
-    description: Where to write the SARIF report.
+    description: Where to write the SARIF report, relative to the workspace unless absolute.
     default: pqmigrate.sarif
   upload-sarif:
     description: Upload the SARIF report to GitHub code scanning. Needs `security-events write`.
@@ -26,7 +27,7 @@ inputs:
     default: "3.12"
 outputs:
   sarif-file:
-    description: Path of the SARIF report.
+    description: Path of the SARIF report, as given in the input.
     value: ${{ inputs.sarif-file }}
   exit-code:
     description: 0 when no finding met fail-on, 1 when one did.
@@ -43,25 +44,39 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
+        cd "$RUNNER_TEMP"
         venv="$RUNNER_TEMP/pqmigrate-venv"
-        python -m venv "$venv"
+        python -I -m venv "$venv"
         py="$venv/bin/python"
         [ -x "$py" ] || py="$venv/Scripts/python.exe"
-        "$py" -m pip install --quiet --disable-pip-version-check "$ACTION_PATH"
-        echo "python=$py" >> "$GITHUB_OUTPUT"
+        "$py" -I -m pip install --quiet --disable-pip-version-check "$ACTION_PATH"
+        cmd="$venv/bin/pqmigrate"
+        [ -x "$cmd" ] || cmd="$venv/Scripts/pqmigrate.exe"
+        echo "pqmigrate=$cmd" >> "$GITHUB_OUTPUT"
     - name: Scan
       id: scan
       shell: bash
       env:
-        PQMIGRATE_PYTHON: ${{ steps.install.outputs.python }}
+        PQMIGRATE: ${{ steps.install.outputs.pqmigrate }}
         SCAN_PATH: ${{ inputs.path }}
         FAIL_ON: ${{ inputs.fail-on }}
         SARIF_FILE: ${{ inputs.sarif-file }}
+        WORKSPACE: ${{ github.workspace }}
       run: |
+        # Run outside the checkout so a hostile repository cannot shadow imports.
+        cd "$RUNNER_TEMP"
+        case "$SCAN_PATH" in
+          /* | [A-Za-z]:[\\/]*) ;;
+          *) SCAN_PATH="${WORKSPACE%/}/$SCAN_PATH" ;;
+        esac
+        case "$SARIF_FILE" in
+          /* | [A-Za-z]:[\\/]*) ;;
+          *) SARIF_FILE="${WORKSPACE%/}/$SARIF_FILE" ;;
+        esac
         args=(scan "$SCAN_PATH" --format sarif --output "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
         set +e
-        "$PQMIGRATE_PYTHON" -m pqmigrate.cli "${args[@]}"
+        "$PQMIGRATE" "${args[@]}"
         code=$?
         set -e
         # Exit 1 means "threshold met" only when the report was written.
