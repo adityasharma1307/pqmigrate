@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,22 +13,59 @@ from pqmigrate import cli_sign
 from pqmigrate.cli import cli
 
 # A stand-in for the qknot console script: records what it was started with and exits
-# with a chosen code.
-FAKE_SCRIPT = """#!{python}
-import json, os, sys
+# with a chosen code. On POSIX it is installed as an executable `qknot` with a shebang. On
+# Windows pip installs `qknot.exe`; a placeholder of that name is written and the tests launch
+# the stand-in through the interpreter instead (see `launch`).
+STUB = """import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "settings.json"), encoding="utf-8") as handle:
     settings = json.load(handle)
 with open(settings["log"], "a", encoding="utf-8") as handle:
-    handle.write(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(), "env": sorted(os.environ)}}) + "\\n")
+    handle.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "env": sorted(os.environ)}) + "\\n")
 sys.exit(settings["exit"])
 """
 
 REAL_PYTHON = sys.executable
+REAL_RUN = subprocess.run
 PLANTED = "import pathlib\npathlib.Path(__file__).with_name('RAN').write_text('x')\n"
 
 
-@unittest.skipIf(os.name == "nt", "the stand-in is a shebang script")
+def install_stub(directory, log, exit_code=0, names=None):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "settings.json").write_text(
+        json.dumps({"log": str(log), "exit": exit_code}), encoding="utf-8"
+    )
+    (directory / "qknot_stub.py").write_text(STUB, encoding="utf-8")
+    for name in names or cli_sign.EXECUTABLE_NAMES:
+        launcher = directory / name
+        if name.endswith(".exe"):
+            launcher.write_bytes(b"")  # placeholder; `launch` runs the stub instead
+            launcher.chmod(0o755)
+        else:
+            launcher.write_text(f"#!{REAL_PYTHON}\n" + STUB, encoding="utf-8")
+            launcher.chmod(0o755)
+
+
+def plant(directory):
+    """A command named like qknot that records that it ran, in every launcher form."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ("qknot", "qknot.exe", "qknot.cmd", "qknot.bat"):
+        launcher = directory / name
+        launcher.write_text("#!/bin/sh\ntouch RAN\n", encoding="utf-8")
+        launcher.chmod(0o755)
+
+
+def launch(args, **kwargs):
+    """Run a `qknot.exe` placeholder as its Python stand-in, through the interpreter."""
+    executable = Path(args[0])
+    if executable.name == "qknot.exe":
+        stub = executable.with_name("qknot_stub.py")
+        if not stub.is_file() or stub.stat().st_size == 0:
+            raise AssertionError(f"tried to launch an untrusted placeholder: {executable}")
+        args = [REAL_PYTHON, str(stub), *args[1:]]
+    return REAL_RUN(args, **kwargs)
+
+
 class SignTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -38,20 +76,18 @@ class SignTests(unittest.TestCase):
         self.artefact.write_bytes(b"release")
         self.runner = CliRunner()
         # Keep the real environment's qknot, if any, out of every test.
-        patcher = patch.object(cli_sign.sys, "executable", str(self.root / "pybin" / "python"))
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (
+            patch.object(cli_sign.sys, "executable", str(self.root / "pybin" / "python")),
+            patch.object(cli_sign, "_scripts_directory", lambda: None),
+            patch.object(cli_sign.subprocess, "run", launch),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def fake_qknot(self, exit_code=0, extra_path=()):
         binary = self.root / "bin"
-        binary.mkdir()
-        script = binary / "qknot"
-        script.write_text(FAKE_SCRIPT.format(python=REAL_PYTHON), encoding="utf-8")
-        script.chmod(0o755)
         log = self.root / "calls.log"
-        (binary / "settings.json").write_text(
-            json.dumps({"log": str(log), "exit": exit_code}), encoding="utf-8"
-        )
+        install_stub(binary, log, exit_code)
         path = os.pathsep.join([*extra_path, str(binary)])
         environment = {
             "PATH": path,
@@ -163,10 +199,18 @@ class SignTests(unittest.TestCase):
             (directory / "qknot").mkdir()
             (directory / "qknot" / "__init__.py").write_text("", encoding="utf-8")
             (directory / "qknot" / "__main__.py").write_text(PLANTED, encoding="utf-8")
-        planted_script = evil / "qknot.py"
-        planted_script.write_text(PLANTED, encoding="utf-8")
+        (evil / "qknot.py").write_text(PLANTED, encoding="utf-8")
+        plant(evil / "bin-in-cwd")
+        plant(self.artefact.parent / "bin")
         log, environment = self.fake_qknot(
-            extra_path=("", ".", str(evil), str(self.artefact.parent))
+            extra_path=(
+                "",
+                ".",
+                str(evil),
+                str(evil / "bin-in-cwd"),
+                str(self.artefact.parent),
+                str(self.artefact.parent / "bin"),
+            )
         )
         here = Path.cwd()
         os.chdir(evil)
@@ -179,6 +223,7 @@ class SignTests(unittest.TestCase):
         self.assertEqual((signed.exit_code, verified.exit_code), (0, 0), signed.output)
         for directory in (evil, self.artefact.parent):
             self.assertFalse((directory / "qknot" / "RAN").exists())
+            self.assertFalse(list(directory.rglob("RAN")))
         recorded = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(recorded), 2)
         for call in recorded:
@@ -193,10 +238,8 @@ class SignTests(unittest.TestCase):
 
     def test_planted_command_is_not_used_when_it_is_the_only_qknot(self):
         evil = self.root / "evil"
-        evil.mkdir()
-        script = evil / "qknot"
-        script.write_text("#!/bin/sh\ntouch RAN\n", encoding="utf-8")
-        script.chmod(0o755)
+        plant(evil)
+        plant(self.artefact.parent)
         here = Path.cwd()
         os.chdir(evil)
         self.addCleanup(os.chdir, here)
@@ -205,17 +248,62 @@ class SignTests(unittest.TestCase):
                 result = self.runner.invoke(cli, ["sign", str(self.artefact)])
                 self.assertEqual(result.exit_code, 1)
                 self.assertIn("not found in a trusted location", result.output)
-        self.assertFalse((evil / "RAN").exists())
+        self.assertFalse(list(self.root.rglob("RAN")))
 
     def test_the_interpreters_own_environment_is_trusted(self):
-        own = self.root / "pybin"
-        own.mkdir()
-        script = own / "qknot"
-        script.write_text(FAKE_SCRIPT.format(python=REAL_PYTHON), encoding="utf-8")
-        script.chmod(0o755)
         log = self.root / "calls.log"
-        (own / "settings.json").write_text(json.dumps({"log": str(log), "exit": 0}), "utf-8")
+        install_stub(self.root / "pybin", log)
         with patch.dict(os.environ, {"PATH": ""}):
             result = self.runner.invoke(cli, ["verify", str(self.artefact)])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(len(self.calls(log)), 1)
+
+    def test_venv_interpreter_symlink_is_not_resolved(self):
+        # A venv or pipx bin/python is a symlink to the base interpreter (often /usr/bin).
+        # qknot lives next to the symlink, so the symlink must not be resolved.
+        venv_bin = self.root / "venv" / "bin"
+        log = self.root / "calls.log"
+        install_stub(venv_bin, log)
+        python = venv_bin / ("python.exe" if os.name == "nt" else "python")
+        try:
+            python.symlink_to(REAL_PYTHON)
+        except (OSError, NotImplementedError):
+            self.skipTest("this platform cannot create symlinks")
+        self.assertNotEqual(python.resolve().parent, venv_bin)
+        with (
+            patch.object(cli_sign.sys, "executable", str(python)),
+            patch.dict(os.environ, {"PATH": ""}),
+        ):
+            self.assertEqual(cli_sign.ADAPTER.locate(self.artefact).parent, venv_bin)
+            result = self.runner.invoke(cli, ["verify", str(self.artefact)])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(len(self.calls(log)), 1)
+
+    def test_scripts_directory_is_trusted(self):
+        scripts = self.root / "base" / "Scripts"
+        log = self.root / "calls.log"
+        install_stub(scripts, log)
+        with (
+            patch.object(cli_sign, "_scripts_directory", lambda: scripts),
+            patch.dict(os.environ, {"PATH": ""}),
+        ):
+            result = self.runner.invoke(cli, ["verify", str(self.artefact)])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(len(self.calls(log)), 1)
+
+    def test_windows_lookup_accepts_only_the_exe_launcher(self):
+        # Exercises the Windows branch on any platform: only qknot.exe is looked up, and
+        # .cmd/.bat files (run through cmd.exe, which re-parses arguments) are ignored.
+        binary = self.root / "winbin"
+        log = self.root / "calls.log"
+        with patch.object(cli_sign, "EXECUTABLE_NAMES", ("qknot.exe",)):
+            plant(self.root / "only-batch")
+            (self.root / "only-batch" / "qknot.exe").unlink()
+            with patch.dict(os.environ, {"PATH": str(self.root / "only-batch")}):
+                self.assertIsNone(cli_sign.ADAPTER.locate(self.artefact))
+            install_stub(binary, log, names=("qknot.exe",))
+            with patch.dict(os.environ, {"PATH": str(binary)}):
+                self.assertEqual(cli_sign.ADAPTER.locate(self.artefact), binary / "qknot.exe")
+                result = self.runner.invoke(cli, ["verify", str(self.artefact)])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(self.calls(log)[0][0], "verify")
