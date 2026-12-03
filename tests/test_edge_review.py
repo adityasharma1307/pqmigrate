@@ -412,3 +412,40 @@ class PlanSkipTests(unittest.TestCase):
                 root = Path(directory).resolve()
                 (root / case["path"]).write_text(case["content"], encoding="utf-8")
                 self.assertEqual(scan_report(root).findings, [], case["id"])
+
+
+class HostileNameRenderTests(unittest.TestCase):
+    """Edge E8: file names that are not valid UTF-8 never reach output as lone surrogates."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        name = os.fsdecode(b"bad\xff\n\x1b[31mname.py")
+        try:
+            (self.root / name).write_text(RSA_SOURCE, encoding="utf-8")
+            (self.root / os.fsdecode(b"skip\xfe.py")).write_text(
+                RSA_SOURCE + 'print "x"\n', encoding="utf-8"
+            )
+        except (OSError, UnicodeError):
+            self.skipTest("this platform cannot create non-UTF-8 file names")
+
+    def check(self, output):
+        output.encode("utf-8")  # raises on a lone surrogate
+        self.assertNotIn("\x1b", output)
+
+    def test_scan_and_plan_text_and_json_are_valid_unicode(self):
+        runner = CliRunner()
+        for command in ("scan", "plan"):
+            for extra in ([], ["--format", "json"]):
+                with self.subTest(command=command, extra=extra):
+                    result = runner.invoke(cli, [command, str(self.root), *extra])
+                    self.assertEqual(result.exit_code, 0, result.output)
+                    self.check(result.output)
+                    if extra:
+                        data = json.loads(result.output)
+                        for char in json.dumps(data, ensure_ascii=False):
+                            self.assertFalse(0xD800 <= ord(char) <= 0xDFFF)
+                        self.assertIn("bad\\\\udcff", result.output)
+                    else:
+                        self.assertIn("bad\\udcff", result.output)

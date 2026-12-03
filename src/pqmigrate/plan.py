@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 
 from pqmigrate.model import Finding, Location
-from pqmigrate.report import coverage_gap_lines
+from pqmigrate.report import coverage_gap_lines, dumps_safe
 from pqmigrate.rules import load_data, load_rules
 
 # Lane 2 is listed first because it is the one that is urgent now.
@@ -284,7 +284,7 @@ def _item_json(item: PlanItem) -> dict[str, object]:
 
 def render_plan_json(plan: Plan) -> str:
     sources = load_rules().sources
-    return json.dumps(
+    return dumps_safe(
         {
             "total_findings": plan.total_findings,
             "skipped_paths": [
@@ -301,6 +301,5 @@ def render_plan_json(plan: Plan) -> str:
                 for section in plan.sections
             ],
             "sources": {key: asdict(sources[key]) for key in plan.source_ids},
-        },
-        indent=2,
+        }
     )

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import asdict
 
 from pqmigrate.model import Finding
+from pqmigrate.report._common import safe_text
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
 
@@ -26,13 +27,29 @@ _REASONS = {
 }
 
 
+def _clean(value: object) -> object:
+    if isinstance(value, str):
+        return safe_text(value)
+    if isinstance(value, dict):
+        return {_clean(key): _clean(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_clean(item) for item in value]
+    return value
+
+
+def dumps_safe(payload: object) -> str:
+    """JSON text in which file names that are not valid Unicode (lone surrogates from
+    non-UTF-8 names) and control characters appear as \\uXXXX text, so strict parsers accept it."""
+    return json.dumps(_clean(payload), indent=2)
+
+
 def _citations(findings: Sequence[Finding]) -> tuple[str, ...]:
     return tuple(sorted({source_id for item in findings for source_id in item.source_ids}))
 
 
 def render_json(result: ScanResult) -> str:
     sources = load_rules().sources
-    return json.dumps(
+    return dumps_safe(
         {
             "summary": {
                 "scanned_files": result.scanned_files,
@@ -44,8 +61,7 @@ def render_json(result: ScanResult) -> str:
                 {"path": path, "reason": reason} for path, reason in result.skipped_paths
             ],
             "sources": {key: asdict(sources[key]) for key in _citations(result.findings)},
-        },
-        indent=2,
+        }
     )
 
 
