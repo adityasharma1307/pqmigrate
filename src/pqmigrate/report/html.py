@@ -1,13 +1,12 @@
 """Single-file HTML report. No scripts, no external resources."""
 
 import html
-import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from pqmigrate.model import Finding
 from pqmigrate.report import _REASONS, _citations
-from pqmigrate.report._common import tool_version
+from pqmigrate.report._common import safe_text, tool_version
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
 
@@ -22,8 +21,6 @@ _LANE_NOTE = {
     "forge_later": "signatures and certificates; move long-lived trust roots first",
     None: "inventory, symmetric primitives, and post-quantum use",
 }
-# C0/C1 controls and bidirectional overrides can disguise file names.
-_INVISIBLE = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _STYLE = """
 body{font:15px/1.45 system-ui,sans-serif;margin:2rem auto;max-width:72rem;padding:0 1rem;color:#111}
 h1{font-size:1.4rem;margin:0 0 .25rem}h2{font-size:1.1rem;margin:1.8rem 0 .5rem}
@@ -39,8 +36,7 @@ ol li{margin:.35rem 0}
 
 
 def _text(value: object) -> str:
-    escaped = html.escape(str(value), quote=True)
-    return _INVISIBLE.sub(lambda match: f"\\u{ord(match.group()):04x}", escaped)
+    return html.escape(safe_text(str(value)), quote=True)
 
 
 def _plural(count: int, noun: str) -> str:

@@ -1,4 +1,6 @@
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,9 +15,12 @@ from cryptography.x509.oid import NameOID
 from jsonschema import Draft4Validator, Draft7Validator
 from referencing import Registry, Resource
 
-from pqmigrate.report.cbom import build_cbom
-from pqmigrate.report.sarif import build_sarif
+from pqmigrate.model import Finding, Location
+from pqmigrate.report.cbom import build_cbom, render_cbom
+from pqmigrate.report.html import render_html
+from pqmigrate.report.sarif import build_sarif, render_sarif
 from pqmigrate.scan import scan_report
+from pqmigrate.scan.result import ScanResult
 
 SCHEMAS = Path(__file__).parent / "schemas"
 SUBJECT = "report-subject-secret"
@@ -168,3 +173,141 @@ class ReportFormatTests(unittest.TestCase):
                 )
                 self.assertEqual(completed.stdout, b"")
                 validator.validate(json.loads(target.read_text(encoding="utf-8")))
+
+
+HOSTILE_PATHS = (
+    "<script>alert(1)</script>.py",
+    '"><img src=x onerror=alert(1)>.pem',
+    "bad\udcff.py",  # lone surrogate, as in a surrogateescape 0xFF byte
+    "term\x1b[31mred\x07.py",
+    "evil\u202egnp.py",
+)
+
+
+def _hostile_finding(path: str, index: int) -> Finding:
+    return Finding(
+        id=f"{index:064x}",
+        rule_id="source.rsa.key",
+        algorithm="RSA",
+        family="key",
+        lane=None,
+        severity="medium",
+        quantum_status="broken_by_shor",
+        location=Location(path, 1),
+        confidence="high",
+        evidence_kind="source",
+        fix="Identify how this key is used.",
+        source_ids=("nist-ir-8547",),
+    )
+
+
+def _assert_valid_utf8_json(text: str, validator) -> dict:
+    raw = text.encode("utf-8")
+    assert b"\x1b" not in raw
+    assert b"\x07" not in raw
+    document = json.loads(raw)
+    validator.validate(document)
+
+    def walk(value):
+        if isinstance(value, str):
+            value.encode("utf-8")
+            assert "\x1b" not in value
+            assert "\x07" not in value
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                walk(key)
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(document)
+    return document
+
+
+class HostileNameTests(unittest.TestCase):
+    def setUp(self):
+        self.result = ScanResult(
+            [_hostile_finding(path, index) for index, path in enumerate(HOSTILE_PATHS)],
+            5,
+            {},
+        )
+
+    def test_cbom_is_valid_utf8_json_and_has_no_raw_escapes(self):
+        document = _assert_valid_utf8_json(render_cbom(self.result), cbom_validator())
+        locations = [
+            item["evidence"]["occurrences"][0]["location"] for item in document["components"]
+        ]
+        self.assertEqual(
+            locations,
+            [
+                "<script>alert(1)</script>.py",
+                '"><img src=x onerror=alert(1)>.pem',
+                "bad\\udcff.py",
+                "term\\u001b[31mred\\u0007.py",
+                "evil\\u202egnp.py",
+            ],
+        )
+
+    def test_sarif_percent_encodes_uris_and_is_valid_utf8_json(self):
+        document = _assert_valid_utf8_json(render_sarif(self.result), sarif_validator())
+        uris = [
+            item["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+            for item in document["runs"][0]["results"]
+        ]
+        self.assertEqual(
+            uris,
+            [
+                "%3Cscript%3Ealert%281%29%3C/script%3E.py",
+                "%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert%281%29%3E.pem",
+                "bad%FF.py",
+                "term%1B%5B31mred%07.py",
+                "evil%E2%80%AEgnp.py",
+            ],
+        )
+        for uri in uris:
+            self.assertNotIn("<", uri)
+            self.assertNotIn(">", uri)
+
+    def test_html_escapes_names_and_is_valid_utf8(self):
+        output = render_html(self.result)
+        output.encode("utf-8")
+        self.assertNotIn("\x1b", output)
+        self.assertNotIn("\x07", output)
+        self.assertNotIn("\udcff", output)
+        self.assertNotIn("\u202e", output)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;.py", output)
+        self.assertIn("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;.pem", output)
+        self.assertIn("bad\\udcff.py", output)
+        self.assertIn("term\\u001b[31mred\\u0007.py", output)
+        self.assertIn("evil\\u202egnp.py", output)
+        for name, value in re.findall(r'([a-z-]+)="([^"]*)"', output):
+            if name == "href":
+                self.assertTrue(value.startswith("https://"), value)
+            self.assertNotIn("<", value)
+
+    def test_scan_of_surrogateescape_file_names_when_the_os_allows_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            try:
+                fd = os.open(
+                    os.path.join(os.fsencode(root), b"bad\xff.py"),
+                    os.O_CREAT | os.O_WRONLY | os.O_EXCL,
+                    0o600,
+                )
+                os.write(fd, PYTHON_RSA.encode())
+                os.close(fd)
+            except OSError as error:
+                self.skipTest(f"this platform rejects non-UTF-8 names: {error}")
+            result = scan_report(root)
+        self.assertEqual(len(result.findings), 1)
+        self.assertIn("\udcff", result.findings[0].location.path)
+        _assert_valid_utf8_json(render_cbom(result), cbom_validator())
+        document = _assert_valid_utf8_json(render_sarif(result), sarif_validator())
+        uri = document["runs"][0]["results"][0]["locations"][0]["physicalLocation"][
+            "artifactLocation"
+        ]["uri"]
+        self.assertEqual(uri, "bad%FF.py")
+        html = render_html(result)
+        html.encode("utf-8")
+        self.assertIn("bad\\udcff.py", html)

@@ -3,7 +3,7 @@
 import json
 
 from pqmigrate.model import Finding
-from pqmigrate.report._common import TOOL_NAME, tool_version
+from pqmigrate.report._common import TOOL_NAME, safe_text, tool_version
 from pqmigrate.scan.result import ScanResult
 
 
@@ -61,7 +61,7 @@ def _properties(item: Finding) -> list[dict[str, str]]:
 
 
 def _component(item: Finding) -> dict:
-    occurrence: dict = {"location": item.location.path}
+    occurrence: dict = {"location": safe_text(item.location.path)}
     if item.location.line is not None:
         occurrence["line"] = item.location.line
     return {
