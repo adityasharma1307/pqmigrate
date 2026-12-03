@@ -101,9 +101,10 @@ def load_rules() -> RuleTable:
         for key, row in yaml.safe_load(root.joinpath("sources.yaml").read_text("utf-8")).items()
     }
     for key, source in sources.items():
-        if not source.url.startswith("https://") or date.fromisoformat(
-            source.published
-        ).isoformat() != source.published:
+        if (
+            not source.url.startswith("https://")
+            or date.fromisoformat(source.published).isoformat() != source.published
+        ):
             raise ValueError(f"Invalid citation: {key}")
 
     profiles = {}

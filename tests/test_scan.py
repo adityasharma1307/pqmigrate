@@ -182,7 +182,9 @@ class ScanTests(unittest.TestCase):
             {"nist-fips-203", "nist-fips-204", "nist-fips-205", "nist-ir-8547", "cnsa-2.0"},
             rules.sources.keys(),
         )
-        source_ids = {source for rule in rules.assets.values() for source in rule.profile.source_ids}
+        source_ids = {
+            source for rule in rules.assets.values() for source in rule.profile.source_ids
+        }
         self.assertTrue(source_ids)
         self.assertLessEqual(source_ids, rules.sources.keys())
 
@@ -190,13 +192,17 @@ class ScanTests(unittest.TestCase):
     def test_cli_json_text_and_missing_input(self):
         path = self.write("source.py", PYTHON_RSA)
         args = [sys.executable, "-m", "pqmigrate.cli", "scan"]
-        result = subprocess.run([*args, str(path), "--format", "json"], capture_output=True, check=True)
+        result = subprocess.run(
+            [*args, str(path), "--format", "json"], capture_output=True, check=True
+        )
         output = json.loads(result.stdout)
         self.assertEqual(output["findings"][0]["algorithm"], "RSA")
         self.assertEqual(output["sources"]["nist-fips-203"]["published"], "2024-08-13")
         self.assertEqual(result.stderr, b"")
         text = subprocess.run([*args, str(path)], capture_output=True, check=True)
         self.assertIn(b"1 finding.", text.stdout)
-        missing = subprocess.run([*args, str(self.root / "absent")], capture_output=True, check=False)
+        missing = subprocess.run(
+            [*args, str(self.root / "absent")], capture_output=True, check=False
+        )
         self.assertEqual(missing.returncode, 1)
         self.assertIn(b"does not exist", missing.stderr)

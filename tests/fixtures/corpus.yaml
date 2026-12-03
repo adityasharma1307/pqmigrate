@@ -412,11 +412,28 @@ benign:
       import "crypto/rsa"
       func makeKey() { example.rsa.GenerateKey(reader, 2048) }
     findings: []
+  - id: go-shadowed-package
+    path: example.go
+    content: |
+      package main
+      import "crypto/rsa"
+      type wrapper struct{ original *rsa.PrivateKey }
+      func makeKey(rsa *wrapper) { rsa.GenerateKey(reader, 2048) }
+    findings: []
   - id: java-fake-signature
     path: Example.java
     content: |
       import demo.Signature;
       class Example { Object sig() { return Signature.getInstance("SHA256withRSA"); } }
+    findings: []
+  - id: java-nested-class
+    path: Example.java
+    content: |
+      import java.security.*;
+      class Example {
+          static class Signature { static Object getInstance(String s) { return s; } }
+          Object mock = Signature.getInstance("SHA256withRSA");
+      }
     findings: []
   - id: java-unrelated-api
     path: Example.java

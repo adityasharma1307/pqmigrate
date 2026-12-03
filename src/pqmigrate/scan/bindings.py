@@ -1,5 +1,6 @@
 """Resolve the import forms used by the token-based detectors."""
 
+from pqmigrate.rules import Match
 from pqmigrate.scan.tokens import Token, dotted
 
 _NODE_CRYPTO = {"crypto", "node:crypto"}
@@ -151,13 +152,24 @@ def go_bindings(tokens: list[Token]) -> dict[str, str]:
             shadowed.add(token.text)
         elif token.text in {"var", "const", "type", "func"} and tokens[i + 1].kind == "name":
             shadowed.add(tokens[i + 1].text)
+        elif (
+            i
+            and token.kind == "name"
+            and tokens[i - 1].text in {"(", ","}
+            and (tokens[i + 1].kind == "name" or tokens[i + 1].text in {"*", "["})
+        ):
+            # A parameter or receiver such as (rsa *wrapper) can hide an import.
+            shadowed.add(token.text)
     return {name: target for name, target in names.items() if name not in shadowed}
 
 
-def java_bindings(tokens: list[Token], symbols: dict) -> dict[str, str]:
+def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[str, str]:
     names: dict[str, str] = {}
     classes = {symbol.rsplit(".", 1)[0] for symbol in symbols}
+    declared = set()
     for i, token in enumerate(tokens[:-1]):
+        if token.text in {"class", "interface", "record", "enum"} and tokens[i + 1].kind == "name":
+            declared.add(tokens[i + 1].text)
         if token.text != "import":
             continue
         start = i + 1
@@ -173,4 +185,6 @@ def java_bindings(tokens: list[Token], symbols: dict) -> dict[str, str]:
                 parent, name = candidate.rsplit(".", 1)
                 if parent == target:
                     _bind(names, name, candidate)
+    for name in declared:
+        names[name] = ""
     return names

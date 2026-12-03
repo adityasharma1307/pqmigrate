@@ -23,7 +23,9 @@ def scan_command(path: Path, output_format: str) -> None:
     except FileNotFoundError:
         raise click.ClickException("Scan path does not exist.") from None
     except (OSError, ValueError):
-        raise click.ClickException("Could not read the scan path or load the bundled rules.") from None
+        raise click.ClickException(
+            "Could not read the scan path or load the bundled rules."
+        ) from None
     click.echo(render_json(findings) if output_format == "json" else render_text(findings))
 
 

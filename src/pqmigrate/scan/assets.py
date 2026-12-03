@@ -64,8 +64,6 @@ _SIGNATURES = {
 _KEY_TYPES = (
     (rsa.RSAPublicKey, "RSA"),
     (ec.EllipticCurvePublicKey, "EC"),
-    (dsa.DSAPublicKey, "DSA"),
-    (dh.DHPublicKey, "DH"),
 )
 _FIXED_KEYS = {
     ed25519.Ed25519PublicKey: ("Ed25519", 256),
@@ -73,19 +71,17 @@ _FIXED_KEYS = {
     x25519.X25519PublicKey: ("X25519", 256),
     x448.X448PublicKey: ("X448", 448),
 }
-if mldsa is not None and mlkem is not None:
-    _FIXED_KEYS.update(
-        {
-            mldsa.MLDSA44PublicKey: ("ML-DSA", 1312 * 8),
-            mldsa.MLDSA65PublicKey: ("ML-DSA", 1952 * 8),
-            mldsa.MLDSA87PublicKey: ("ML-DSA", 2592 * 8),
-            mlkem.MLKEM512PublicKey: ("ML-KEM", 800 * 8),
-            mlkem.MLKEM768PublicKey: ("ML-KEM", 1184 * 8),
-            mlkem.MLKEM1024PublicKey: ("ML-KEM", 1568 * 8),
-        }
-    )
-    if hasattr(mldsa, "MLDSA44Ed25519PublicKey"):
-        _FIXED_KEYS[mldsa.MLDSA44Ed25519PublicKey] = ("ML-DSA-44 + Ed25519", (1312 + 32) * 8)
+for _module, _name, _algorithm, _size in (
+    (mldsa, "MLDSA44PublicKey", "ML-DSA", 1312),
+    (mldsa, "MLDSA65PublicKey", "ML-DSA", 1952),
+    (mldsa, "MLDSA87PublicKey", "ML-DSA", 2592),
+    (mldsa, "MLDSA44Ed25519PublicKey", "ML-DSA-44 + Ed25519", 1344),
+    (mlkem, "MLKEM512PublicKey", "ML-KEM", 800),
+    (mlkem, "MLKEM768PublicKey", "ML-KEM", 1184),
+    (mlkem, "MLKEM1024PublicKey", "ML-KEM", 1568),
+):
+    if (_kind := getattr(_module, _name, None)) is not None:
+        _FIXED_KEYS[_kind] = (_algorithm, _size * 8)
 
 
 def _key_info(key: object) -> tuple[str, int | None]:
@@ -95,6 +91,9 @@ def _key_info(key: object) -> tuple[str, int | None]:
     for kind, details in _FIXED_KEYS.items():
         if isinstance(key, kind):
             return details
+    for module, name, algorithm in ((dsa, "DSAPublicKey", "DSA"), (dh, "DHPublicKey", "DH")):
+        if (kind := getattr(module, name, None)) is not None and isinstance(key, kind):
+            return algorithm, key.key_size
     return "Unknown", None
 
 
@@ -159,8 +158,10 @@ def _ssh(raw: bytes, path: str, line: int, offset: int, rules: RuleTable) -> Fin
             words = shlex.split(raw.decode("ascii"))
         except (ValueError, UnicodeError):
             return None
-        if len(words) < 3 or "=" not in words[0] and not words[0].startswith(
-            ("no-", "restrict", "verify-required", "cert-authority")
+        if (
+            len(words) < 3
+            or "=" not in words[0]
+            and not words[0].startswith(("no-", "restrict", "verify-required", "cert-authority"))
         ):
             return None
         parts = [words[1].encode("ascii"), words[2].encode("ascii")]
@@ -195,7 +196,9 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
             if tag == b"BEGIN":
                 start = (label, line, offset) if label in _LABELS else None
             elif start is not None and label == start[0]:
-                finding = _pem(data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules)
+                finding = _pem(
+                    data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules
+                )
                 start = None
         elif start is None and len(raw) <= _MAX_SSH_LINE and _SSH_HINT.search(raw):
             finding = _ssh(raw, path, line, offset, rules)

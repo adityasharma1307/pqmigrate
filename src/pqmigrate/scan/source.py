@@ -100,7 +100,11 @@ def _resolved(
     if language == "javascript":
         if target == "require" and is_crypto_require(tokens, index):
             start = index + 5
-            if start < len(tokens) and tokens[start - 1].text == "." and tokens[start].kind == "name":
+            if (
+                start < len(tokens)
+                and tokens[start - 1].text == "."
+                and tokens[start].kind == "name"
+            ):
                 member, end = dotted(tokens, start)
                 symbol = f"node.crypto.{member}"
         for prefix in _WEB_PREFIXES:
@@ -142,7 +146,9 @@ def _token_findings(
                 argument is None or match.argument.fullmatch(argument) is None
             ):
                 continue
-            yield match.rule.finding(path, token.line, token.position, "source", confidence="medium")
+            yield match.rule.finding(
+                path, token.line, token.position, "source", confidence="medium"
+            )
 
 
 def detect_source(data: bytes, path: str, rules: RuleTable) -> Iterator[Finding]:
