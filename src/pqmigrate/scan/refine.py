@@ -40,5 +40,16 @@ def hybrid_components(findings: list[Finding]) -> list[Finding]:
     return result
 
 
+def hash_parameters(findings: list[Finding]) -> list[Finding]:
+    """Drop a hash finding on the same line as a signature finding: in
+    `ec.ECDSA(hashes.SHA256())` the hash is the signature's parameter, not a separate use."""
+    signing_lines = {item.location.line for item in findings if item.family == "signature"}
+    return [
+        item
+        for item in findings
+        if not (item.family == "hash" and item.location.line in signing_lines)
+    ]
+
+
 def refine_source(findings: list[Finding]) -> list[Finding]:
-    return hybrid_components(findings)
+    return hash_parameters(hybrid_components(findings))

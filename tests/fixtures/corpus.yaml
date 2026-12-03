@@ -404,6 +404,17 @@ positive:
       def signer(mechanism):
           return oqs.Signature(mechanism)
     findings: [{rule_id: source.liboqs.dynamic-signature, line: 3, quantum_status: unknown}]
+  - id: python-ecdsa-hash-parameter
+    path: signer.py
+    content: |
+      from cryptography.hazmat.primitives import hashes
+      from cryptography.hazmat.primitives.asymmetric import ec
+      def sign(key, data):
+          digest = hashes.Hash(hashes.SHA256())
+          return key.sign(data, ec.ECDSA(hashes.SHA256()))
+    findings:
+      - {rule_id: source.sha256, line: 4}
+      - {rule_id: source.ecdsa, line: 5}
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
@@ -699,6 +710,12 @@ benign:
           def __init__(self, author): self.author = author
       def sign_letter(name):
           return Signature(name)
+    findings: []
+  - id: python-hash-named-helper-beside-signature-word
+    path: example.py
+    content: |
+      def signature_line(name): return f"Signed: {name}"
+      def hashes_of(rows): return [hash(row) for row in rows]
     findings: []
 
 # Arguable cases moved out of benign (CTO review, item 4): each references or builds an
