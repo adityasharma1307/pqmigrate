@@ -30,6 +30,14 @@
     go: [crypto/rsa.SignPKCS1v15, crypto/rsa.VerifyPKCS1v15, crypto/rsa.SignPSS, crypto/rsa.VerifyPSS]
     java:
       - {symbols: &java_signature [java.security.Signature.getInstance], argument: '(?i:(?:MD[25]|SHA(?:1|224|256|384|512|512/224|512/256)|SHA3-(?:224|256|384|512))withRSA|RSASSA-PSS)'}
+- id: source.rsa.pkcs1v15
+  algorithm: RSA
+  family: key
+  profile: inspect
+  matches:
+    # PKCS#1 v1.5 padding is used for both RSA signatures and RSA encryption; the call
+    # alone does not say which, so it is reported as RSA in use with the purpose unknown.
+    python: [cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15]
 - id: source.rsa.encryption
   algorithm: RSA
   family: cipher
@@ -79,7 +87,7 @@
   family: signature
   profile: signature
   matches:
-    python: [cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PublicKey.from_public_bytes]
+    python: [nacl.signing.SigningKey, nacl.signing.SigningKey.generate, nacl.signing.VerifyKey, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PublicKey.from_public_bytes]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ed25519'}
       - {symbols: *webcrypto, argument: '(?i:Ed25519)'}
