@@ -319,6 +319,55 @@ positive:
     path: site.cer
     asset: cert_der
     findings: [{rule_id: asset.ec.cert, line: null, key_size_bits: 256, expires_at: "2030-01-02T00:00:00Z"}]
+  - id: pyca-mldsa-generate
+    path: signer.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import mldsa as pq
+      pair = pq.MLDSA65PrivateKey.generate()
+    findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  - id: pyca-mldsa-seed
+    path: signer.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA44PrivateKey as SigningKey
+      key = SigningKey.from_seed_bytes(seed)
+    findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  - id: pyca-mldsa-public
+    path: verify.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PublicKey
+      verify = MLDSA87PublicKey.from_public_bytes(raw)
+    findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  - id: oqs-python-signature
+    path: signer.py
+    content: |
+      import oqs
+      with oqs.Signature("ML-DSA-65") as signer:
+          public_key = signer.generate_keypair()
+    findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  - id: oqs-python-kem
+    path: exchange.py
+    content: |
+      from oqs import KeyEncapsulation as Exchange
+      exchange = Exchange("ML-KEM-768")
+    findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+  - id: liboqs-signature-macro
+    path: signer.c
+    content: |
+      #include <oqs/oqs.h>
+      OQS_SIG *signer(void) { return OQS_SIG_new(OQS_SIG_alg_ml_dsa_65); }
+    findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  - id: liboqs-signature-literal
+    path: signer.cpp
+    content: |
+      #include "oqs/sig.h"
+      auto signer() { return OQS_SIG_new("ML-DSA-87"); }
+    findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  - id: liboqs-kem-macro
+    path: exchange.c
+    content: |
+      #include <oqs/kem.h>
+      OQS_KEM *exchange(void) { return OQS_KEM_new(OQS_KEM_alg_ml_kem_768); }
+    findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
 
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
@@ -499,4 +548,66 @@ benign:
   - id: text-algorithm-names
     path: notes.txt
     content: "RSA, Ed25519, ECDSA, DH, and DSA"
+    findings: []
+  - id: oqs-python-disabled-example
+    path: example.py
+    content: |
+      import oqs
+      example = 'oqs.Signature("ML-DSA-44")'
+    findings: []
+  - id: oqs-python-draft-algorithm
+    path: example.py
+    content: |
+      import oqs
+      legacy = oqs.Signature("Dilithium3")
+    findings: []
+  - id: oqs-python-unrelated-module
+    path: example.py
+    content: |
+      import local_stub as oqs
+      signer = oqs.Signature("ML-DSA-44")
+    findings: []
+  - id: oqs-python-indirect-choice
+    path: example.py
+    content: |
+      from oqs import Signature
+      label = "ML-DSA-65"
+      signer = Signature(algorithm, label)
+    findings: []
+  - id: pyca-mldsa-tooling-reference
+    path: example.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
+      methods = [MLDSA65PrivateKey.generate]
+    findings: []
+  - id: liboqs-lookalike-api
+    path: example.c
+    content: |
+      #include <testing/sig.h>
+      void *stub(void) { return OQS_SIG_new("ML-DSA-65"); }
+    findings: []
+  - id: liboqs-comment
+    path: example.c
+    content: |
+      #include <oqs/oqs.h>
+      /* OQS_SIG_new(OQS_SIG_alg_ml_dsa_65); */
+    findings: []
+  - id: liboqs-draft-macro
+    path: example.c
+    content: |
+      #include <oqs/oqs.h>
+      OQS_SIG *legacy(void) { return OQS_SIG_new(OQS_SIG_alg_dilithium_3); }
+    findings: []
+  - id: liboqs-dynamic-choice
+    path: example.c
+    content: |
+      #include <oqs/sig.h>
+      const char *description = "ML-DSA-44";
+      OQS_SIG *dynamic(const char *algorithm) { return OQS_SIG_new(algorithm); }
+    findings: []
+  - id: js-escaped-quoted-lookalike
+    path: example.js
+    content: |
+      const c = require("node:crypto");
+      const note = "c.createSign(\"RSA-SHA256\")";
     findings: []

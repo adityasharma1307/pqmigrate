@@ -75,7 +75,7 @@ def _scan_fixture(case, directory: str):
 class CorpusTests(unittest.TestCase):
     def test_all_positive_findings(self):
         sources = load_rules().sources
-        self.assertGreaterEqual(len(CORPUS["positive"]), 30)
+        self.assertGreaterEqual(len(CORPUS["positive"]), 60)
         for case in CORPUS["positive"]:
             with self.subTest(case=case["id"]), tempfile.TemporaryDirectory() as directory:
                 findings = _scan_fixture(case, directory)
@@ -88,12 +88,14 @@ class CorpusTests(unittest.TestCase):
                     self.assertEqual(actual.location.line, expected["line"])
                     self.assertEqual(actual.key_size_bits, expected.get("key_size_bits"))
                     self.assertEqual(actual.expires_at, expected.get("expires_at"))
+                    if "quantum_status" in expected:
+                        self.assertEqual(actual.quantum_status, expected["quantum_status"])
                     self.assertTrue(actual.source_ids)
                     self.assertLessEqual(set(actual.source_ids), sources.keys())
 
     def test_benign_gate(self):
         benign = CORPUS["benign"]
-        self.assertGreaterEqual(len(benign), 20)
+        self.assertGreaterEqual(len(benign), 40)
         false_positive_cases = []
         false_positive_findings = 0
         for case in benign:

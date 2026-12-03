@@ -1,55 +1,114 @@
 """Text and JSON renderers for scanner findings."""
 
 import json
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict
 
 from pqmigrate.model import Finding
 from pqmigrate.rules import load_rules
+from pqmigrate.scan.result import ScanResult
+
+_REASONS = {
+    "changed": "changed during scan",
+    "excluded": "excluded",
+    "ignored_path": "ignored path",
+    "not_regular": "not a regular file",
+    "oversized": "over 5 MB",
+    "python_complexity": "Python complexity limit",
+    "python_size_limit": "over 256 KiB for Python",
+    "python_syntax": "invalid Python syntax",
+    "source_encoding": "unsupported source encoding",
+    "symlink": "symlink or reparse point",
+    "token_limit": "over the source token limit",
+    "unreadable": "unreadable",
+}
 
 
 def _citations(findings: Sequence[Finding]) -> tuple[str, ...]:
     return tuple(sorted({source_id for item in findings for source_id in item.source_ids}))
 
 
-def render_json(findings: Sequence[Finding]) -> str:
+def render_json(result: ScanResult) -> str:
     sources = load_rules().sources
     return json.dumps(
         {
-            "findings": [asdict(item) for item in findings],
-            "sources": {key: asdict(sources[key]) for key in _citations(findings)},
+            "summary": {
+                "scanned_files": result.scanned_files,
+                "skipped": result.skipped,
+                "skip_reasons": result.skip_reasons,
+            },
+            "findings": [asdict(item) for item in result.findings],
+            "sources": {key: asdict(sources[key]) for key in _citations(result.findings)},
         },
         indent=2,
     )
 
 
-def render_text(findings: Sequence[Finding]) -> str:
-    count = len(findings)
-    lines = [f"{count} finding{'s' if count != 1 else ''}."]
+def _finding_lines(item: Finding) -> list[str]:
+    location = json.dumps(item.location.path)
+    if item.location.line is not None:
+        location += f":{item.location.line}"
+    details = [item.quantum_status, item.confidence + " confidence"]
+    if item.lane is not None:
+        details.append(item.lane)
+    if item.key_size_bits is not None:
+        details.append(f"{item.key_size_bits} bits")
+    if item.expires_at is not None:
+        details.append(f"expires {item.expires_at}")
+    if item.certificate_signature_algorithm is not None:
+        details.append(f"issuer signature {item.certificate_signature_algorithm}")
+    lines = [
+        f"{location}: [{item.severity}] {item.algorithm} ({item.family}; "
+        f"{'; '.join(details)}) [{item.rule_id}]"
+    ]
+    if item.fix is not None:
+        lines.append(f"  {item.fix}")
+    lines.append(f"  Sources: {', '.join(item.source_ids)}")
+    return lines
+
+
+def _group_lines(findings: Sequence[Finding], verbose: bool) -> list[str]:
+    lines: list[str] = []
+    counts = Counter(
+        item.location.path
+        for item in findings
+        if not verbose and item.algorithm == "SHA-256" and item.severity == "info"
+    )
+    seen = set()
     for item in findings:
-        location = json.dumps(item.location.path)
-        if item.location.line is not None:
-            location += f":{item.location.line}"
-        details = [item.quantum_status, item.confidence + " confidence"]
-        if item.lane is not None:
-            details.append(item.lane)
-        if item.key_size_bits is not None:
-            details.append(f"{item.key_size_bits} bits")
-        if item.expires_at is not None:
-            details.append(f"expires {item.expires_at}")
-        if item.certificate_signature_algorithm is not None:
-            details.append(f"issuer signature {item.certificate_signature_algorithm}")
-        lines.append(
-            f"{location}: [{item.severity}] {item.algorithm} ({item.family}; "
-            f"{'; '.join(details)}) [{item.rule_id}]"
+        path = item.location.path
+        if path not in counts or item.algorithm != "SHA-256" or item.severity != "info":
+            lines.extend(_finding_lines(item))
+        elif path not in seen:
+            seen.add(path)
+            lines.append(
+                f"{json.dumps(path)}: [info] SHA-256 ({counts[path]} "
+                f"{'use' if counts[path] == 1 else 'uses'}) [{item.rule_id}]"
+            )
+    return lines
+
+
+def render_text(result: ScanResult, *, verbose: bool = False) -> str:
+    unit = "file" if result.scanned_files == 1 else "files"
+    summary = f"Scanned {result.scanned_files} {unit}, skipped {result.skipped}"
+    if result.skipped:
+        summary += ": " + ", ".join(
+            f"{count} {_REASONS.get(reason, reason)}"
+            for reason, count in result.skip_reasons.items()
         )
-        if item.fix is not None:
-            lines.append(f"  {item.fix}")
-        lines.append(f"  Sources: {', '.join(item.source_ids)}")
-    if findings:
+    count = len(result.findings)
+    lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
+    product = [item for item in result.findings if item.path_kind == "product"]
+    checks = [item for item in result.findings if item.path_kind != "product"]
+    for title, group in (("Product code", product), ("Tests and fixtures", checks)):
+        if group:
+            lines.extend(("", title + ":"))
+            lines.extend(_group_lines(group, verbose))
+    if result.findings:
         lines.append("")
         sources = load_rules().sources
-        for key in _citations(findings):
+        for key in _citations(result.findings):
             source = sources[key]
             lines.append(f"{key}: {source.title} ({source.published}) {source.url}")
     return "\n".join(lines)

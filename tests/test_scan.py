@@ -1,4 +1,4 @@
-import importlib.util
+import ast
 import io
 import json
 import os
@@ -14,15 +14,12 @@ from test_corpus import assets
 
 from pqmigrate.report import render_json, render_text
 from pqmigrate.rules import load_rules
-from pqmigrate.scan import scan, walker
+from pqmigrate.scan import scan, scan_report, walker
 from pqmigrate.scan.walker import MAX_FILE_BYTES, walk
 
 PYTHON_RSA = b"""from cryptography.hazmat.primitives.asymmetric import rsa
 rsa.generate_private_key(key_size=2048, public_exponent=65537)
 """
-
-_HAS_CLICK = importlib.util.find_spec("click") is not None
-
 
 class ScanTests(unittest.TestCase):
     def setUp(self):
@@ -52,6 +49,9 @@ class ScanTests(unittest.TestCase):
             [file for file, _ in walk(self.root)], ["archive.zip", "binary.py", "sub/source.py"]
         )
         self.assertEqual([item.location.path for item in scan(self.root)], ["sub/source.py"])
+        report = scan_report(self.root)
+        self.assertEqual(report.scanned_files, 3)
+        self.assertEqual(report.skip_reasons, {"ignored_path": 2, "oversized": 2})
 
     def test_regular_file_boundary(self):
         at_limit = self.write("exactly.bin", b"\0" * MAX_FILE_BYTES)
@@ -80,6 +80,10 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(scan(target / "escaped"), [])
         self.assertEqual(scan(target / "escaped" / real.name), [])
         self.assertEqual(scan(target / "loop" / "escaped" / real.name), [])
+        self.assertEqual(scan_report(target).skip_reasons, {"symlink": 4})
+        self.assertEqual(
+            scan_report(target / "escaped" / real.name).skip_reasons, {"symlink": 1}
+        )
 
     @unittest.skipUnless(os.name == "nt", "Windows share-mode regression")
     def test_windows_directory_cannot_be_replaced_during_walk(self):
@@ -137,9 +141,10 @@ class ScanTests(unittest.TestCase):
         self.write("der.cer", sample["cert_der"])
         self.write("source.py", PYTHON_RSA.rstrip() + b"  # source-secret\n")
         self.assertEqual(len(scan(path)), 3)
-        findings = scan(self.root)
-        text = render_text(findings)
-        encoded = render_json(findings)
+        report = scan_report(self.root)
+        findings = report.findings
+        text = render_text(report)
+        encoded = render_json(report)
         parsed = json.loads(encoded)
         self.assertEqual(len(parsed["findings"]), 6)
         self.assertEqual(
@@ -171,33 +176,107 @@ class ScanTests(unittest.TestCase):
         names = {"unsafe\x1b[31m\n.py", r"unsafe\x1b[31m\n.py"}
         for name in names:
             self.write(name, PYTHON_RSA)
-        findings = scan(self.root)
-        output = render_text(findings)
+        report = scan_report(self.root)
+        findings = report.findings
+        output = render_text(report)
         self.assertNotIn("\x1b", output)
         self.assertEqual({item.location.path for item in findings}, names)
         self.assertEqual(len({item.id for item in findings}), 2)
         for name in names:
             self.assertIn(json.dumps(name), output)
 
-    def test_adversarial_minified_file_finishes(self):
-        bundle = b"const c=require('node:crypto');" + b";a()" * 1_000_000
-        self.write("bundle.js", bundle.ljust(MAX_FILE_BYTES, b";"))
-        self.write("unclosed.js", b'const text = "'.ljust(MAX_FILE_BYTES, b"a"))
-        self.write("comment.js", b"/*".ljust(MAX_FILE_BYTES, b"*"))
+    def run_scan(self, path: Path, assertion: str, timeout: int = 6):
         result = subprocess.run(
             [
                 sys.executable,
                 "-c",
-                "import sys; from pathlib import Path; from pqmigrate.scan import scan; "
-                "assert scan(Path(sys.argv[1])) == []",
-                str(self.root),
+                "import sys; from pathlib import Path; from pqmigrate.scan import scan_report; "
+                f"result = scan_report(Path(sys.argv[1])); assert {assertion}, result",
+                str(path),
             ],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=timeout,
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_five_mb_unterminated_quotes_and_templates_finish(self):
+        prefix = b"const c=require('node:crypto');c.createSign('RSA-SHA256');const text="
+        for delimiter in (b'"', b"`"):
+            head = prefix + delimiter
+            pattern = b"abc\\" + delimiter
+            count, pad = divmod(MAX_FILE_BYTES - len(head) - 1, len(pattern))
+            payload = head + pattern * count + b"a" * pad + b"\\"
+            self.assertEqual(len(payload), MAX_FILE_BYTES)
+            path = self.write("unterminated.js", payload)
+            with self.subTest(delimiter=delimiter):
+                self.run_scan(path, "result.scanned_files == 1 and len(result.findings) == 1")
+
+    def test_five_mb_minified_js_hits_token_cap(self):
+        prefix = b"const c=require('node:crypto');c.createSign('RSA-SHA256');"
+        count, pad = divmod(MAX_FILE_BYTES - len(prefix), 4)
+        path = self.write("bundle.js", prefix + b"a();" * count + b";" * pad)
+        self.run_scan(path, "result.skip_reasons == {'token_limit': 1} and not result.findings")
+
+    def test_python_bounds_large_and_deep_source(self):
+        deep_not = b"bad = " + b"not " * 20_000 + b"True"
+        deep_lambda = PYTHON_RSA + b"bad = " + b"lambda:" * 20_000 + b"True"
+        wrapped = PYTHON_RSA + b"bad = (\n" + b"not\n" * 8_000 + b"True\n)\n"
+        self.write("unary.py", deep_not)
+        self.write("lambda.py", deep_lambda)
+        self.write("wrapped.py", wrapped)
+        self.write("large.py", PYTHON_RSA.ljust(MAX_FILE_BYTES, b" "))
+        self.write("good.py", PYTHON_RSA)
+        self.run_scan(
+            self.root,
+            "result.skip_reasons == {'python_complexity': 3, 'python_size_limit': 1} "
+            "and result.scanned_files == 1 and len(result.findings) == 1",
+        )
+
+    def test_python_parser_errors_are_counted_and_scan_continues(self):
+        self.write("good.py", PYTHON_RSA)
+        self.write("memory.py", PYTHON_RSA + b"# test-memory\n")
+        self.write("recurse.py", PYTHON_RSA + b"# test-recurse\n")
+        parse = ast.parse
+
+        def sometimes_fails(source):
+            if "# test-memory" in source:
+                raise MemoryError
+            if "# test-recurse" in source:
+                raise RecursionError
+            return parse(source)
+
+        with patch("pqmigrate.scan.python.ast.parse", side_effect=sometimes_fails):
+            result = scan_report(self.root)
+        self.assertEqual(result.skip_reasons, {"python_complexity": 2})
+        self.assertEqual(result.scanned_files, 1)
+        self.assertEqual([item.location.path for item in result.findings], ["good.py"])
+
+    def test_reports_group_paths_and_collapse_hashes(self):
+        sha = b"import hashlib\nhashlib.sha256(b'a')\nhashlib.sha256(b'b')\n"
+        self.write("src/release.py", sha)
+        self.write("src/other.py", sha)
+        self.write("tests/test_release.py", PYTHON_RSA)
+        self.write("tests/fixtures/key.py", PYTHON_RSA)
+        result = scan_report(self.root)
+        text = render_text(result)
+        self.assertIn("Product code:", text)
+        self.assertIn("Tests and fixtures:", text)
+        self.assertEqual(text.count("SHA-256 (2 uses)"), 2)
+        self.assertEqual(render_text(result, verbose=True).count("[info] SHA-256"), 4)
+        parsed = json.loads(render_json(result))
+        self.assertEqual(len(parsed["findings"]), 6)
+        self.assertEqual(parsed["summary"], {"scanned_files": 4, "skipped": 0, "skip_reasons": {}})
+        self.assertEqual(
+            {item.location.path: item.path_kind for item in result.findings},
+            {
+                "src/other.py": "product",
+                "src/release.py": "product",
+                "tests/test_release.py": "test",
+                "tests/fixtures/key.py": "fixture",
+            },
+        )
 
     def test_bundle_rules_are_cited(self):
         rules = load_rules()
@@ -211,7 +290,6 @@ class ScanTests(unittest.TestCase):
         self.assertTrue(source_ids)
         self.assertLessEqual(source_ids, rules.sources.keys())
 
-    @unittest.skipUnless(_HAS_CLICK, "Click is not available in the local test environment")
     def test_cli_json_text_and_missing_input(self):
         path = self.write("source.py", PYTHON_RSA)
         args = [sys.executable, "-m", "pqmigrate.cli", "scan"]
@@ -229,3 +307,28 @@ class ScanTests(unittest.TestCase):
         )
         self.assertEqual(missing.returncode, 1)
         self.assertIn(b"does not exist", missing.stderr)
+
+    def test_cli_version_excludes_and_severity_threshold(self):
+        self.write("a.py", PYTHON_RSA)
+        self.write("nested/b.py", PYTHON_RSA)
+        self.write("vendor/sub/c.py", PYTHON_RSA)
+        args = [sys.executable, "-m", "pqmigrate.cli"]
+        version = subprocess.run([*args, "--version"], capture_output=True, check=True)
+        self.assertIn(b"0.1.0", version.stdout)
+        args.extend(["scan", str(self.root), "--exclude", "nested/**", "--exclude", "vendor/**"])
+        medium = subprocess.run(
+            [*args, "--format", "json", "--fail-on", "medium"], capture_output=True, check=False
+        )
+        self.assertEqual(medium.returncode, 1)
+        payload = json.loads(medium.stdout)
+        self.assertEqual(
+            payload["summary"], {"scanned_files": 1, "skipped": 2, "skip_reasons": {"excluded": 2}}
+        )
+        self.assertEqual([item["location"]["path"] for item in payload["findings"]], ["a.py"])
+        high = subprocess.run([*args, "--fail-on", "high"], capture_output=True, check=True)
+        self.assertIn(b"Scanned 1 file, skipped 2: 2 excluded.", high.stdout)
+        empty = subprocess.run(
+            [*args, "--exclude", "*.py"], capture_output=True, check=True
+        )
+        self.assertIn(b"Scanned 0 files, skipped 3: 3 excluded.", empty.stdout)
+        self.assertIn(b"0 findings.", empty.stdout)

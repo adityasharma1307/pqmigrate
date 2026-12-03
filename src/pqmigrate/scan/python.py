@@ -1,10 +1,17 @@
 """Extract calls bound to imports using Python's AST without importing the file."""
 
 import ast
+import io
+import tokenize
 import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from pqmigrate.scan.result import SourceSkipped
+
+MAX_PYTHON_BYTES = 256 * 1024
+MAX_PYTHON_LINE_BYTES = 8_192
+_MAX_STATEMENT_TOKENS = 1_024
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 _SCOPES = (*_FUNCTIONS, ast.ClassDef, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
@@ -83,14 +90,34 @@ def _symbol(expr: ast.AST, scope: _Scope) -> str | None:
     return None
 
 
-def calls(source: str) -> Iterator[tuple[str, int, int]]:
+def calls(source: str) -> Iterator[tuple[str, int, int, str | None]]:
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", SyntaxWarning)
-            warnings.simplefilter("ignore", DeprecationWarning)
-            tree = ast.parse(source)
-    except (SyntaxError, ValueError, RecursionError):
-        return
+        if len(source) > _MAX_STATEMENT_TOKENS:
+            _check_statements(source)
+        yield from _calls(source)
+    except (MemoryError, RecursionError):
+        raise SourceSkipped("python_complexity") from None
+    except (SyntaxError, ValueError, tokenize.TokenError):
+        raise SourceSkipped("python_syntax") from None
+
+
+def _check_statements(source: str) -> None:
+    # A long expression can span physical lines inside parentheses or after a backslash.
+    count = 0
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.NEWLINE:
+            count = 0
+        elif token.type not in {tokenize.COMMENT, tokenize.NL} and token.string:
+            count += 1
+            if count > _MAX_STATEMENT_TOKENS:
+                raise SourceSkipped("python_complexity")
+
+
+def _calls(source: str) -> Iterator[tuple[str, int, int, str | None]]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        warnings.simplefilter("ignore", DeprecationWarning)
+        tree = ast.parse(source)
 
     pending: list[tuple[ast.AST, _Scope]] = [(tree, _Scope())]
     visited_calls: list[tuple[ast.Call, _Scope]] = []
@@ -102,4 +129,7 @@ def calls(source: str) -> Iterator[tuple[str, int, int]]:
         pending.extend(_scoped_children(node, scope))
     for node, scope in visited_calls:
         if (symbol := _symbol(node.func, scope)) is not None:
-            yield symbol, node.lineno, node.col_offset
+            argument = node.args[0] if node.args else None
+            literal = argument.value if isinstance(argument, ast.Constant) else None
+            literal = literal if isinstance(literal, str) and len(literal) <= 128 else None
+            yield symbol, node.lineno, node.col_offset, literal

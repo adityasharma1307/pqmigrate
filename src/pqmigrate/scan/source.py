@@ -1,9 +1,9 @@
 """Match calls and imported members against the bundled rule table."""
 
 import io
+import re
 import tokenize as python_tokenize
 from collections.abc import Callable, Iterator
-from pathlib import PurePath
 
 from pqmigrate.model import Finding
 from pqmigrate.rules import Match, RuleTable
@@ -13,7 +13,8 @@ from pqmigrate.scan.bindings import (
     java_bindings,
     javascript_bindings,
 )
-from pqmigrate.scan.python import calls
+from pqmigrate.scan.python import MAX_PYTHON_BYTES, MAX_PYTHON_LINE_BYTES, calls
+from pqmigrate.scan.result import SourceSkipped
 from pqmigrate.scan.tokens import Token, dotted, tokenize
 
 _LANGUAGES = {
@@ -29,9 +30,28 @@ _LANGUAGES = {
     ".tsx": "javascript",
     ".go": "go",
     ".java": "java",
+    ".c": "c",
+    ".h": "c",
+    ".cc": "c",
+    ".cpp": "c",
+    ".hpp": "c",
 }
 _WEB_PREFIXES = ("globalThis.crypto.", "node.crypto.webcrypto.")
 _OBJECT_END = {"(", "[", "{"}
+
+
+def _liboqs_header(tokens: list[Token]) -> bool:
+    for i, token in enumerate(tokens[:-2]):
+        if token.text != "#" or tokens[i + 1].text != "include":
+            continue
+        header = tokens[i + 2]
+        if header.literal in {"oqs/oqs.h", "oqs/sig.h", "oqs/kem.h"}:
+            return True
+        if header.text == "<" and i + 8 < len(tokens):
+            name = "".join(part.text for part in tokens[i + 3 : i + 9])
+            if name in {"oqs/oqs.h>", "oqs/sig.h>", "oqs/kem.h>"}:
+                return True
+    return False
 
 
 def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
@@ -53,14 +73,16 @@ def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
     return len(tokens)
 
 
-def _literal_argument(tokens: list[Token], index: int, javascript: bool) -> str | None:
+def _literal_argument(tokens: list[Token], index: int, language: str) -> str | None:
     if index + 1 >= len(tokens):
         return None
     token = tokens[index]
     if tokens[index + 1].text in {",", ")"}:
-        if (javascript or token.text.startswith('"')) and len(token.text) <= 128:
+        if language == "c" and token.kind == "name" and len(token.text) <= 128:
+            return token.text
+        if (language == "javascript" or token.text.startswith('"')) and len(token.text) <= 128:
             return token.literal
-    if not javascript or token.text != "{":
+    if language != "javascript" or token.text != "{":
         return None
     stop = min(index + 128, len(tokens) - 2)
     depth = 1
@@ -97,7 +119,7 @@ def _resolved(
     target = resolve(root)
     if target:
         symbol = target + separator + member
-    elif language != "java" or target is not None:
+    elif language not in {"java", "c"} or target is not None:
         return "", end
     if language == "javascript":
         if target == "require" and is_crypto_require(tokens, index):
@@ -124,7 +146,15 @@ def _token_findings(
         scopes, aliases = javascript_bindings(tokens), {}
     else:
         scopes = None
-        aliases = go_bindings(tokens) if language == "go" else java_bindings(tokens, matches)
+        if language == "c" and not _liboqs_header(tokens):
+            return
+        aliases = (
+            go_bindings(tokens)
+            if language == "go"
+            else java_bindings(tokens, matches)
+            if language == "java"
+            else {}
+        )
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
@@ -142,7 +172,7 @@ def _token_findings(
                 position = match.argument_index
                 if position not in arguments:
                     first = _skip_arguments(tokens, end + 1, position)
-                    arguments[position] = _literal_argument(tokens, first, language == "javascript")
+                    arguments[position] = _literal_argument(tokens, first, language)
                 argument = arguments[position]
                 if argument is None or match.argument.fullmatch(argument) is None:
                     continue
@@ -151,9 +181,30 @@ def _token_findings(
             )
 
 
-def detect_source(data: bytes, path: str, rules: RuleTable) -> Iterator[Finding]:
-    language = _LANGUAGES.get(PurePath(path).suffix.lower())
+def source_hints(rules: RuleTable) -> dict[str, re.Pattern[bytes]]:
+    return {
+        language: re.compile(
+            b"|".join(sorted({re.escape(symbol.rsplit(".", 1)[-1].encode()) for symbol in symbols}))
+        )
+        for language, symbols in rules.code.items()
+    }
+
+
+def detect_source(
+    data: bytes, path: str, rules: RuleTable, hints: dict[str, re.Pattern[bytes]]
+) -> Iterator[Finding]:
+    stem, _, extension = path.rsplit("/", 1)[-1].rpartition(".")
+    language = _LANGUAGES.get("." + extension.lower()) if stem else None
     if language is None or b"\0" in data:
+        return
+    if language == "python":
+        if len(data) > MAX_PYTHON_BYTES:
+            raise SourceSkipped("python_size_limit")
+        if len(data) > MAX_PYTHON_LINE_BYTES and any(
+            len(line) > MAX_PYTHON_LINE_BYTES for line in data.splitlines()
+        ):
+            raise SourceSkipped("python_complexity")
+    if not hints[language].search(data) and (language != "python" or data.isascii()):
         return
     try:
         encoding = "utf-8-sig"
@@ -161,12 +212,15 @@ def detect_source(data: bytes, path: str, rules: RuleTable) -> Iterator[Finding]
             encoding, _ = python_tokenize.detect_encoding(io.BytesIO(data).readline)
         text = data.decode(encoding)
     except (UnicodeError, SyntaxError, LookupError):
-        return
+        raise SourceSkipped("source_encoding") from None
 
     matches = rules.code[language]
     if language == "python":
-        for symbol, line, position in calls(text):
+        for symbol, line, position, literal in calls(text):
             for match in matches.get(symbol, ()):
-                yield match.rule.finding(path, line, position, "source")
+                if match.argument is None or (
+                    literal is not None and match.argument.fullmatch(literal) is not None
+                ):
+                    yield match.rule.finding(path, line, position, "source")
     else:
         yield from _token_findings(text, language, path, matches)

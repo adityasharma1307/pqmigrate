@@ -38,6 +38,10 @@ _SSH_TYPE = re.compile(
 )
 _SSH_HINT = re.compile(rb"(?:ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-nistp)")
 _SSH_B64 = re.compile(rb"[A-Za-z0-9+/]+={0,2}")
+_ASSET_HINT = re.compile(
+    rb"-----BEGIN |ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-nistp"
+)
+_DER_PREFIXES = (b"\x30\x81", b"\x30\x82", b"\x30\x83")
 _LOAD_ERRORS = (ValueError, TypeError, UnsupportedAlgorithm)
 _MAX_SSH_LINE = 16_384
 
@@ -182,12 +186,12 @@ def _ssh(raw: bytes, path: str, line: int, offset: int, rules: RuleTable) -> Fin
 
 def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
     # DER certificates are ASN.1 SEQUENCEs. Other binary formats are left alone.
-    if data.startswith((b"\x30\x81", b"\x30\x82", b"\x30\x83")):
+    if data.startswith(_DER_PREFIXES):
         try:
             return [_certificate(x509.load_der_x509_certificate(data), path, None, 0, rules)]
         except _LOAD_ERRORS:
             pass
-    if b"\0" in data or (b"-----BEGIN " not in data and not _SSH_HINT.search(data)):
+    if b"\0" in data:
         return []
 
     findings = []
@@ -214,6 +218,8 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
 
 
 def detect_assets(data: bytes, path: str, rules: RuleTable) -> Iterator[Finding]:
+    if not data.startswith(_DER_PREFIXES) and (b"\0" in data or not _ASSET_HINT.search(data)):
+        return
     with warnings.catch_warnings():
         # The library's warnings are not findings and can include parser details.
         warnings.simplefilter("ignore", CryptographyDeprecationWarning)

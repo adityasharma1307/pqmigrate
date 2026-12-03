@@ -173,7 +173,13 @@
   family: kex
   profile: ml-kem
   matches:
-    python: [pqcrypto.kem.ml_kem_512.generate_keypair, pqcrypto.kem.ml_kem_768.generate_keypair, pqcrypto.kem.ml_kem_1024.generate_keypair]
+    python:
+      - pqcrypto.kem.ml_kem_512.generate_keypair
+      - pqcrypto.kem.ml_kem_768.generate_keypair
+      - pqcrypto.kem.ml_kem_1024.generate_keypair
+      - {symbols: [oqs.KeyEncapsulation, oqs.oqs.KeyEncapsulation], argument: 'ML-KEM-(?:512|768|1024)'}
+    c:
+      - {symbols: [OQS_KEM_new], argument: '(?:OQS_KEM_alg_ml_kem_(?:512|768|1024)|ML-KEM-(?:512|768|1024))'}
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ml-kem-(?:512|768|1024)'}
     go: [crypto/mlkem.GenerateKey768, crypto/mlkem.GenerateKey1024, crypto/mlkem.NewDecapsulationKey768, crypto/mlkem.NewDecapsulationKey1024, crypto/mlkem.NewEncapsulationKey768, crypto/mlkem.NewEncapsulationKey1024]
@@ -184,7 +190,22 @@
   family: signature
   profile: ml-dsa
   matches:
-    python: [pqcrypto.sign.ml_dsa_44.generate_keypair, pqcrypto.sign.ml_dsa_65.generate_keypair, pqcrypto.sign.ml_dsa_87.generate_keypair]
+    python:
+      - pqcrypto.sign.ml_dsa_44.generate_keypair
+      - pqcrypto.sign.ml_dsa_65.generate_keypair
+      - pqcrypto.sign.ml_dsa_87.generate_keypair
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA44PrivateKey.generate
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA44PrivateKey.from_seed_bytes
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA44PublicKey.from_public_bytes
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA65PrivateKey.generate
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA65PrivateKey.from_seed_bytes
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA65PublicKey.from_public_bytes
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA87PrivateKey.generate
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA87PrivateKey.from_seed_bytes
+      - cryptography.hazmat.primitives.asymmetric.mldsa.MLDSA87PublicKey.from_public_bytes
+      - {symbols: [oqs.Signature, oqs.oqs.Signature], argument: 'ML-DSA-(?:44|65|87)'}
+    c:
+      - {symbols: [OQS_SIG_new], argument: '(?:OQS_SIG_alg_ml_dsa_(?:44|65|87)|ML-DSA-(?:44|65|87))'}
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ml-dsa-(?:44|65|87)'}
     java:

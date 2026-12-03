@@ -29,6 +29,7 @@ class Source:
     url: str
     scope: str | None = None
     timeline: str | None = None
+    publication_record: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,9 +103,11 @@ def load_rules() -> RuleTable:
         for key, row in yaml.safe_load(root.joinpath("sources.yaml").read_text("utf-8")).items()
     }
     for key, source in sources.items():
-        if (
-            not source.url.startswith("https://")
-            or date.fromisoformat(source.published).isoformat() != source.published
+        published = source.published
+        iso_date = published + "-01" if len(published) == 7 else published
+        urls = (source.url, source.publication_record or source.url)
+        if not all(url.startswith("https://") for url in urls) or (
+            date.fromisoformat(iso_date).isoformat() != iso_date
         ):
             raise ValueError(f"Invalid citation: {key}")
 
@@ -140,7 +143,7 @@ def load_rules() -> RuleTable:
                 assets[asset] = rule
                 continue
             for language, entries in row["matches"].items():
-                if language not in {"python", "javascript", "go", "java"} or not entries:
+                if language not in {"python", "javascript", "go", "java", "c"} or not entries:
                     raise ValueError(f"Invalid language matches for rule: {rule.id}")
                 symbols = code.setdefault(language, {})
                 for entry in entries:

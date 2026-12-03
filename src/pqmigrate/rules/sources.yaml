@@ -18,13 +18,14 @@ nist-ir-8547:
   timeline: NIST deprecates quantum-vulnerable public-key cryptography after 2030 and disallows it after 2035.
 cnsa-2.0:
   title: "NSA: Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ"
-  published: "2026-10-13"
+  published: "2026-10"
   url: https://www.nsa.gov/Press-Room/Digital-Media-Center/Document-Gallery/igphoto/2003071836/
   scope: U.S. National Security Systems; not a general deadline.
 ietf-rfc-10024:
   title: "RFC 10024: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3"
   published: "2026-08-10"
   url: https://www.rfc-editor.org/rfc/rfc10024.html
+  publication_record: https://datatracker.ietf.org/doc/rfc10024/history/
 ietf-ssh-composite-draft-01:
   title: "IETF Internet-Draft: Post-Quantum Composite Signatures in SSH, revision 01"
   published: "2026-11-17"

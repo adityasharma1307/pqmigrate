@@ -2,8 +2,10 @@
 
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 if os.name == "nt":
@@ -24,10 +26,47 @@ def _link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & _REPARSE)
 
 
+@dataclass(frozen=True)
+class _WalkPolicy:
+    exclude: tuple[str, ...]
+    on_skip: Callable[[str], None] | None
+
+    def skip(self, reason: str) -> None:
+        if self.on_skip is not None:
+            self.on_skip(reason)
+
+    def rejects(self, path: str, name: str) -> bool:
+        if name.lower() in _SKIP:
+            self.skip("ignored_path")
+            return True
+        for glob in self.exclude:
+            pattern = glob.removeprefix("./").rstrip("/")
+            patterns = (pattern, pattern[3:]) if pattern.startswith("**/") else (pattern,)
+            if any(
+                fnmatchcase(path, item)
+                or (item.endswith("/**") and fnmatchcase(path, item[:-3]))
+                for item in patterns
+            ):
+                self.skip("excluded")
+                return True
+        return False
+
+    def children(self, directory: Path | int) -> list[os.DirEntry]:
+        try:
+            return _children(directory)
+        except OSError:
+            self.skip("unreadable")
+            return []
+
+
 def _read_file(
-    path: Path | str, info: os.stat_result, directory: int | None = None
+    path: Path | str, info: os.stat_result, policy: _WalkPolicy, directory: int | None = None
 ) -> bytes | None:
-    if not stat.S_ISREG(info.st_mode) or _link(info) or info.st_size > MAX_FILE_BYTES:
+    if not stat.S_ISREG(info.st_mode):
+        policy.skip("not_regular")
+        return None
+    if info.st_size > MAX_FILE_BYTES:
+        policy.skip("oversized")
         return None
     try:
         if os.name == "nt":
@@ -35,31 +74,32 @@ def _read_file(
         else:
             fd = os.open(path, _FILE_FLAGS | _NOFOLLOW, dir_fd=directory)
     except OSError:
+        policy.skip("unreadable")
         return None
     try:
         with os.fdopen(fd, "rb") as stream:
             current = os.fstat(stream.fileno())
-            if (
-                not stat.S_ISREG(current.st_mode)
-                or not os.path.samestat(info, current)
-                or current.st_size > MAX_FILE_BYTES
-            ):
+            if not stat.S_ISREG(current.st_mode) or not os.path.samestat(info, current):
+                policy.skip("changed")
                 return None
-            data = stream.read(MAX_FILE_BYTES + 1)
-            return data if len(data) <= MAX_FILE_BYTES else None
+            if current.st_size > MAX_FILE_BYTES:
+                policy.skip("oversized")
+                return None
+            data = stream.read(current.st_size + 1)
+            if len(data) > current.st_size:
+                data += stream.read(MAX_FILE_BYTES + 1 - len(data))
+            if len(data) > MAX_FILE_BYTES:
+                policy.skip("oversized")
+                return None
+            return data
     except OSError:
+        policy.skip("unreadable")
         return None
 
 
 def _children(directory: Path | int) -> list[os.DirEntry]:
-    try:
-        with os.scandir(directory) as entries:
-            return sorted(
-                (entry for entry in entries if entry.name.lower() not in _SKIP),
-                key=lambda entry: entry.name,
-            )
-    except OSError:
-        return []
+    with os.scandir(directory) as entries:
+        return sorted(entries, key=lambda entry: entry.name)
 
 
 def _open_directory(path: Path | str, info: os.stat_result, parent: int | None = None) -> int:
@@ -73,9 +113,9 @@ def _open_directory(path: Path | str, info: os.stat_result, parent: int | None =
     return fd
 
 
-def _walk_descriptors(fd: int) -> Iterator[tuple[str, bytes]]:
+def _walk_descriptors(fd: int, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]]:
     """Take ownership of fd and keep each directory open during traversal."""
-    stack = [(fd, Path(), iter(_children(fd)))]
+    stack = [(fd, "", iter(policy.children(fd)))]
     try:
         while stack:
             parent, relative, entries = stack[-1]
@@ -84,26 +124,30 @@ def _walk_descriptors(fd: int) -> Iterator[tuple[str, bytes]]:
                 stack.pop()
                 os.close(parent)
                 continue
-            path = relative / entry.name
+            path = f"{relative}/{entry.name}" if relative else entry.name
+            if policy.rejects(path, entry.name):
+                continue
             try:
                 entry_info = entry.stat(follow_symlinks=False)
                 if _link(entry_info):
+                    policy.skip("symlink")
                     continue
                 if stat.S_ISDIR(entry_info.st_mode):
                     child = _open_directory(entry.name, entry_info, parent)
-                    stack.append((child, path, iter(_children(child))))
+                    stack.append((child, path, iter(policy.children(child))))
                     continue
             except OSError:
+                policy.skip("unreadable")
                 continue
-            data = _read_file(entry.name, entry_info, parent)
+            data = _read_file(entry.name, entry_info, policy, parent)
             if data is not None:
-                yield path.as_posix(), data
+                yield path, data
     finally:
         for descriptor, _, _ in reversed(stack):
             os.close(descriptor)
 
 
-def _walk_posix(path: Path) -> Iterator[tuple[str, bytes]]:
+def _walk_posix(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]]:
     parts = path.parts[bool(path.anchor) :]
     with ExitStack() as parents:
         parent = os.open(path.anchor or ".", _DIR_FLAGS)
@@ -111,22 +155,26 @@ def _walk_posix(path: Path) -> Iterator[tuple[str, bytes]]:
         for component in parts[:-1]:
             info = os.stat(component, dir_fd=parent, follow_symlinks=False)
             if _link(info):
+                policy.skip("symlink")
                 return
             parent = _open_directory(component, info, parent)
             parents.callback(os.close, parent)
         name = parts[-1] if parts else "."
         info = os.stat(name, dir_fd=parent, follow_symlinks=False)
         if _link(info):
+            policy.skip("symlink")
             return
         if stat.S_ISDIR(info.st_mode):
-            yield from _walk_descriptors(_open_directory(name, info, parent))
-        elif (data := _read_file(name, info, parent)) is not None:
+            yield from _walk_descriptors(_open_directory(name, info, parent), policy)
+        elif not policy.rejects(name, name) and (
+            data := _read_file(name, info, policy, parent)
+        ) is not None:
             yield name, data
 
 
-def _walk_locked_paths(root: Path) -> Iterator[tuple[str, bytes]]:
+def _walk_locked_paths(root: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]]:
     """Walk below an already locked Windows root, keeping ancestor handles open."""
-    stack = [(ExitStack(), iter(_children(root)))]
+    stack = [(ExitStack(), iter(policy.children(root)))]
     try:
         while stack:
             handles, entries = stack[-1]
@@ -136,25 +184,30 @@ def _walk_locked_paths(root: Path) -> Iterator[tuple[str, bytes]]:
                 handles.close()
                 continue
             path = Path(entry.path)
+            relative = path.relative_to(root).as_posix()
+            if policy.rejects(relative, entry.name):
+                continue
             try:
                 info = path.lstat()
                 if _link(info):
+                    policy.skip("symlink")
                     continue
                 if stat.S_ISDIR(info.st_mode):
                     with ExitStack() as directory:
                         directory.enter_context(locked_directory(path))
-                        stack.append((directory.pop_all(), iter(_children(path))))
+                        stack.append((directory.pop_all(), iter(policy.children(path))))
                     continue
             except OSError:
+                policy.skip("unreadable")
                 continue
-            if (data := _read_file(path, info)) is not None:
-                yield path.relative_to(root).as_posix(), data
+            if (data := _read_file(path, info, policy)) is not None:
+                yield relative, data
     finally:
         for handles, _ in reversed(stack):
             handles.close()
 
 
-def _walk_windows(path: Path) -> Iterator[tuple[str, bytes]]:
+def _walk_windows(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]]:
     root = Path(os.path.abspath(path))
     if root.drive.startswith("\\\\"):
         raise ValueError("Network and device paths cannot be scanned")
@@ -163,25 +216,33 @@ def _walk_windows(path: Path) -> Iterator[tuple[str, bytes]]:
     with ExitStack() as parents:
         for component in reversed(root.parents):
             if _link(component.lstat()):
+                policy.skip("symlink")
                 return
             parents.enter_context(locked_directory(component))
         info = root.lstat()
         if _link(info):
+            policy.skip("symlink")
             return
         if stat.S_ISDIR(info.st_mode):
             parents.enter_context(locked_directory(root))
-            yield from _walk_locked_paths(root)
-        elif (data := _read_file(root, info)) is not None:
+            yield from _walk_locked_paths(root, policy)
+        elif not policy.rejects(root.name, root.name) and (
+            data := _read_file(root, info, policy)
+        ) is not None:
             yield root.name, data
 
 
-def walk(path: Path) -> Iterator[tuple[str, bytes]]:
+def walk(
+    path: Path, *, exclude: tuple[str, ...] = (), on_skip: Callable[[str], None] | None = None
+) -> Iterator[tuple[str, bytes]]:
     """Yield paths relative to a directory root (or just the supplied file's name)."""
+    policy = _WalkPolicy(exclude, on_skip)
     if any(part.lower() in _SKIP for part in path.parts[bool(path.anchor) :]):
+        policy.skip("ignored_path")
         return
     if os.name == "nt":
-        yield from _walk_windows(path)
+        yield from _walk_windows(path, policy)
     elif _DESCRIPTOR_WALK:
-        yield from _walk_posix(path)
+        yield from _walk_posix(path, policy)
     else:
         raise OSError("This platform does not provide safe directory traversal")

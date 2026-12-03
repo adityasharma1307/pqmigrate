@@ -9,6 +9,7 @@ Severity = Literal["high", "medium", "low", "info"]
 QuantumStatus = Literal["broken_by_shor", "weakened_by_grover", "pq_safe", "hybrid", "unknown"]
 Confidence = Literal["high", "medium", "low"]
 EvidenceKind = Literal["source", "pem_key", "openssh_key", "x509_certificate"]
+PathKind = Literal["product", "test", "fixture"]
 
 MAX_SNIPPET_LENGTH = 120
 
@@ -46,3 +47,4 @@ class Finding:
     key_size_bits: int | None = None
     expires_at: str | None = None
     certificate_signature_algorithm: str | None = None
+    path_kind: PathKind = "product"

@@ -1,22 +1,62 @@
 """Scan a directory or a single file as data."""
 
+from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
-from pqmigrate.model import Finding
+from pqmigrate.model import Finding, PathKind
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.assets import detect_assets
-from pqmigrate.scan.source import detect_source
+from pqmigrate.scan.result import ScanResult, SourceSkipped
+from pqmigrate.scan.source import detect_source, source_hints
 from pqmigrate.scan.walker import walk
 
+_TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
+_FIXTURE_DIRS = {"fixture", "fixtures", "__fixtures__", "testdata", "__mocks__"}
 
-def scan(path: Path) -> list[Finding]:
+
+def _path_kind(parts: tuple[str, ...]) -> PathKind:
+    parent, name = set(parts[:-1]), parts[-1]
+    if parent & _FIXTURE_DIRS:
+        return "fixture"
+    if (
+        parent & _TEST_DIRS
+        or name.startswith("test_")
+        or name.endswith(("_test.go", "_test.py", "test.java", "tests.java"))
+        or ".test." in name
+        or ".spec." in name
+    ):
+        return "test"
+    return "product"
+
+
+def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     rules = load_rules()
-    findings = []
-    for location, data in walk(path):
-        findings.extend(detect_assets(data, location, rules))
-        findings.extend(detect_source(data, location, rules))
-    return sorted(
-        findings,
+    hints = source_hints(rules)
+    counters: Counter[str] = Counter()
+    findings: list[Finding] = []
+    scanned = 0
+
+    def skip(reason: str) -> None:
+        counters[reason] += 1
+
+    root_parts = tuple(part.lower() for part in path.absolute().parts)
+    for location, data in walk(path, exclude=exclude, on_skip=skip):
+        assets = list(detect_assets(data, location, rules))
+        try:
+            source = list(detect_source(data, location, rules, hints))
+        except SourceSkipped as error:
+            skip(str(error))
+            source = []
+        else:
+            scanned += 1
+        if assets or source:
+            kind = _path_kind(root_parts + tuple(location.lower().split("/")))
+            findings.extend(
+                item if kind == "product" else replace(item, path_kind=kind)
+                for item in (*assets, *source)
+            )
+    findings.sort(
         key=lambda finding: (
             finding.location.path,
             finding.location.line or 0,
@@ -24,3 +64,9 @@ def scan(path: Path) -> list[Finding]:
             finding.id,
         ),
     )
+    return ScanResult(findings, scanned, dict(sorted(counters.items())))
+
+
+def scan(path: Path) -> list[Finding]:
+    """Return findings for callers that do not need coverage metadata."""
+    return scan_report(path).findings
