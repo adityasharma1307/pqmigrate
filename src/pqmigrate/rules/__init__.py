@@ -2,7 +2,7 @@
 
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
 from importlib.resources import files
@@ -93,6 +93,20 @@ class RuleTable:
     sources: dict[str, Source]
     code: dict[str, dict[str, list[Match]]]
     assets: dict[tuple[str, Family], Rule]
+    profiles: dict[str, Profile] = field(default_factory=dict)
+
+
+# Bundled YAML files that hold data other than detection rules.
+DATA_FILES = frozenset(
+    {"sources.yaml", "profiles.yaml", "plan.yaml", "ingest.yaml", "artefacts.yaml"}
+)
+
+
+def load_data(name: str) -> object:
+    """Load one of the bundled non-rule data files as plain YAML data."""
+    if name not in DATA_FILES:
+        raise ValueError(f"Unknown data file: {name}")
+    return yaml.safe_load(files(__package__).joinpath(name).read_text("utf-8"))
 
 
 @lru_cache(maxsize=1)
@@ -129,7 +143,7 @@ def load_rules() -> RuleTable:
     assets: dict[tuple[str, Family], Rule] = {}
     ids = set()
     for file in sorted(root.iterdir(), key=lambda entry: entry.name):
-        if not file.name.endswith(".yaml") or file.name in {"sources.yaml", "profiles.yaml"}:
+        if not file.name.endswith(".yaml") or file.name in DATA_FILES:
             continue
         for row in yaml.safe_load(file.read_text("utf-8")):
             rule = Rule(row["id"], row["algorithm"], row["family"], profiles[row["profile"]])
@@ -162,4 +176,4 @@ def load_rules() -> RuleTable:
                         symbols.setdefault(name, []).append(
                             Match(rule, argument, entry.get("member", False), index)
                         )
-    return RuleTable(sources, code, assets)
+    return RuleTable(sources, code, assets, profiles)
