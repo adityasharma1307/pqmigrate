@@ -62,3 +62,8 @@ unknown-key:
   quantum_status: unknown
   fix: An encrypted private key is present, so its algorithm could not be read. Find out which algorithm it uses without sharing the key, and plan to replace it if it is RSA, EC, DSA or EdDSA.
   source_ids: [nist-ir-8547]
+ml-dsa-educational:
+  severity: info
+  quantum_status: pq_safe
+  fix: This is ML-DSA (FIPS 204), which is progress, but dilithium-py describes itself as an educational implementation that is not side-channel resistant and must not be used for cryptographic applications. For production signing, use a maintained library such as OpenSSL 3.5 or liboqs. The same package also contains the pre-standard CRYSTALS-Dilithium round 3 code in dilithium_py.dilithium, which this rule does not match.
+  source_ids: [nist-fips-204, dilithium-py]

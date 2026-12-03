@@ -48,6 +48,18 @@ positive:
       curve.ECDH()
     findings: [{rule_id: source.ecdh, line: 5}]
 benign:
+  - id: dilithium-py-prestandard-not-matched
+    path: example.py
+    content: |
+      from dilithium_py.dilithium import Dilithium2
+      pk, sk = Dilithium2.keygen()
+    findings: []
+  - id: dilithium-py-name-in-local-module
+    path: example.py
+    content: |
+      from local_stub import ml_dsa
+      ml_dsa.ML_DSA_44.keygen()
+    findings: []
   - id: helper-returns-unrelated-module
     path: example.py
     content: |
@@ -116,3 +128,24 @@ benign:
           def run(self):
               self._lib.Signature(self.name)
     findings: []
+
+# Direct (not traced) use of dilithium-py, matched by symbol with high confidence.
+direct:
+  - id: dilithium-py-module-attribute
+    path: example.py
+    content: |
+      from dilithium_py import ml_dsa
+      public_key, secret_key = ml_dsa.ML_DSA_65.keygen()
+    findings: [{rule_id: source.ml-dsa.dilithium-py, line: 2}]
+  - id: dilithium-py-direct-import
+    path: example.py
+    content: |
+      from dilithium_py.ml_dsa import ML_DSA_44 as scheme
+      key = scheme.key_derive(seed)
+    findings: [{rule_id: source.ml-dsa.dilithium-py, line: 2}]
+  - id: dilithium-py-qualified
+    path: example.py
+    content: |
+      import dilithium_py.ml_dsa
+      dilithium_py.ml_dsa.ML_DSA_87.keygen()
+    findings: [{rule_id: source.ml-dsa.dilithium-py, line: 2}]

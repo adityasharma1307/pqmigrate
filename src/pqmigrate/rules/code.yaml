@@ -240,3 +240,15 @@
   matches:
     java:
       - {symbols: [javax.crypto.KeyAgreement.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:XDH)'}
+- id: source.ml-dsa.dilithium-py
+  algorithm: ML-DSA
+  family: signature
+  profile: ml-dsa-educational
+  matches:
+    python:
+      - dilithium_py.ml_dsa.ML_DSA_44.keygen
+      - dilithium_py.ml_dsa.ML_DSA_44.key_derive
+      - dilithium_py.ml_dsa.ML_DSA_65.keygen
+      - dilithium_py.ml_dsa.ML_DSA_65.key_derive
+      - dilithium_py.ml_dsa.ML_DSA_87.keygen
+      - dilithium_py.ml_dsa.ML_DSA_87.key_derive

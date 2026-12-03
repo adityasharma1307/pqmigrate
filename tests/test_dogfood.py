@@ -33,3 +33,27 @@ class IndirectModuleTests(unittest.TestCase):
         for case in CASES["benign"]:
             with self.subTest(case=case["id"]):
                 self.assertEqual(run(case), [])
+
+
+class DilithiumPyRuleTests(unittest.TestCase):
+    def test_rule_is_progress_cited_and_flags_the_caveat(self):
+        from pqmigrate.rules import load_rules
+
+        rules = load_rules()
+        self.assertIn("dilithium-py", rules.sources)
+        self.assertTrue(rules.sources["dilithium-py"].url.startswith("https://pypi.org/"))
+        (finding,) = run(CASES["direct"][0])
+        self.assertEqual(finding.quantum_status, "pq_safe")
+        self.assertEqual(finding.severity, "info")
+        self.assertIn("dilithium-py", finding.source_ids)
+        self.assertIn("educational", finding.fix)
+        self.assertIn("pre-standard", finding.fix)
+
+    def test_direct_dilithium_py_cases(self):
+        for case in CASES["direct"]:
+            with self.subTest(case=case["id"]):
+                findings = run(case)
+                self.assertEqual(
+                    [(item.rule_id, item.location.line) for item in findings],
+                    [(item["rule_id"], item["line"]) for item in case["findings"]],
+                )
