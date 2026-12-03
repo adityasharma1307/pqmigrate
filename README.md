@@ -1,46 +1,134 @@
 # pqmigrate
 
-Find cryptography in source code, keys, and certificates. Requires Python 3.10 or newer.
+pqmigrate lists the cryptography in a repository that a large quantum computer
+could break, and sorts it by what to move first. It reads files and does not run
+them. It works offline.
 
 ```sh
-pipx install .
+pipx install git+https://github.com/adityasharma1307/pqmigrate
 pqmigrate scan .
-pqmigrate scan path/to/repo --format json
-pqmigrate scan . --exclude 'vendor/**' --exclude '**/*.generated.js' --fail-on high
 ```
 
-The scanner reads Python, JavaScript/TypeScript, Go, and Java source. It recognizes
-selected documented APIs, including uses of post-quantum and hybrid algorithms.
-It also recognizes direct liboqs API calls in C and C++ source.
-This is a rule-based inventory: it misses dynamic algorithm choices, indirect
-calls, and APIs outside the rule table. Results do not show what was negotiated
-at runtime.
+Requires Python 3.10 or newer. It is not on PyPI yet.
 
-The scanner also reads unencrypted PEM and OpenSSH keys, plus PEM and DER X.509
-certificates. It reports the subject key algorithm and size, certificate expiration
-in UTC, and the issuer signature algorithm when recognized. Key size is not
-security strength. The scanner does not validate certificate trust or ask for
-passwords.
+## Example
 
-The scan runs offline and does not execute or import repository code. It skips
-`.git`, `node_modules`, symlinks (including ancestors in a supplied path), and
-files over 5 MB. It does not unpack archives. The Python parser caps source at
-256 KiB, physical lines at 8 KiB, and logical statements at 1,024 tokens.
-Other source lexers stop at 200,000 tokens. Files without a rule keyword can
-skip parsing without losing coverage for the bundled rules.
+Below is real output from a scan of [qknot](https://github.com/adityasharma1307/qknot)
+(commit `fa0e3e3`), trimmed. Tests are excluded.
 
-Reports include paths and line numbers, but no source snippets or key contents.
-Text separates product findings from tests and fixtures, and summarizes SHA-256
-uses per file unless `--verbose` is set. JSON keeps individual findings and
-includes a coverage `summary` and the cited `sources`. A pruned directory
-counts once; the scanner does not count its unvisited descendants.
-`--exclude` matches scan-relative paths, with `/` separators. `--fail-on`
-prints the report and exits 1 if any finding meets or exceeds the given severity.
+```text
+$ pqmigrate scan qknot --exclude 'tests/**'
+Scanned 148 files, skipped 4: 1 excluded, 1 ignored path, 2 over 5 MB.
+42 findings.
 
-The migration references are in [`sources.yaml`](src/pqmigrate/rules/sources.yaml).
-NIST and CNSA 2.0 timelines apply to different systems; the scan does not infer a
-compliance deadline for your project.
+Product code:
+"release/registration/fulcio_root_0.der": [medium] EC (cert; broken_by_shor; high confidence; forge_later; 384 bits; expires 2031-02-23T03:20:29Z; issuer signature ECDSA-SHA384) [asset.ec.cert]
+  Review the subject key and issuer signature. Coordinate migration with the issuer and relying parties.
+  Sources: nist-ir-8547, nist-fips-204, nist-fips-205
+"src/qknot/signing/backends.py":168: [medium] Ed25519 (signature; broken_by_shor; high confidence; forge_later) [source.ed25519]
+  Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first.
+  Sources: nist-ir-8547, nist-fips-204, nist-fips-205
+"src/qknot/signing/rekor.py": [info] SHA-256 (4 uses) [source.sha256]
+"src/qknot/signing/rekor.py":203: [medium] ECDSA (signature; broken_by_shor; high confidence; forge_later) [source.ecdsa]
+  Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first.
+  Sources: nist-ir-8547, nist-fips-204, nist-fips-205
+...
+```
 
-On a Linux x86-64 runner with Python 3.12.3, the synthetic 50,000-file tree
-(100 matching files) scanned in 0.52 s, excluding fixture creation. Reproduce
-that measurement and the 5 MB parser cases with `python benchmarks/scan.py`.
+qknot also signs with ML-DSA, but it uses a library that is not in the rule
+table yet, so that post-quantum code does not appear above.
+
+## Output formats
+
+```sh
+pqmigrate scan . --format html -o report.html    # one file, no scripts, opens offline
+pqmigrate scan . --format sarif -o results.sarif # SARIF 2.1.0, for code scanning
+pqmigrate scan . --format cbom -o crypto.cdx.json # CycloneDX 1.6 CBOM
+pqmigrate scan . --format json
+pqmigrate scan . --exclude 'vendor/**' --fail-on high
+```
+
+The HTML report shows counts per lane, the most common fixes, product code
+separately from tests and fixtures, and how many files were skipped and why.
+The CBOM records each finding as a `cryptographic-asset` component with its file
+and line. Reports never include key material, certificate subjects, or source
+snippets. `--fail-on` exits 1 when any finding is at or above that severity.
+
+## What it reads
+
+- Python, JavaScript/TypeScript, Go and Java source: calls to documented
+  crypto APIs, including ML-KEM, ML-DSA, SLH-DSA and hybrid use. C and C++ only
+  for direct liboqs calls.
+- Unencrypted PEM and OpenSSH keys, and PEM or DER X.509 certificates: algorithm,
+  key size, expiry, and issuer signature algorithm.
+- `sshd_config` and `ssh_config`: key exchange and host key algorithms.
+- nginx and Apache `.conf` files: `ssl_ecdh_curve`, `ssl_conf_command Groups`,
+  `SSLOpenSSLConfCmd Groups` and `Curves`.
+- `openssl.cnf` and other `.cnf` files: `Groups` and `Curves`, and
+  `default_bits` in `[req]`.
+- `.gitconfig`: commit and tag signing with SSH, OpenPGP or X.509 keys.
+
+## Two lanes
+
+Findings that protect secrets in transit (key exchange, RSA encryption) are in
+the "harvest now, decrypt later" lane: traffic recorded today can be decrypted
+once a large enough quantum computer exists, so these move first. Signatures and
+certificates are in the "forge later" lane: they can be forged only once that
+computer exists, but long-lived roots of trust take years to replace.
+
+NIST IR 8547 (final, October 2026) deprecates RSA, ECDSA, EdDSA and
+finite-field and elliptic-curve Diffie-Hellman after 2030 and disallows them after
+2035 ([csrc.nist.gov/pubs/ir/8547/final](https://csrc.nist.gov/pubs/ir/8547/final)).
+Other deadlines apply to other systems; pqmigrate does not infer one for your
+project. All references are in
+[`sources.yaml`](src/pqmigrate/rules/sources.yaml). For why artefact signing
+matters, see qknot's audit in the [qknot repository](https://github.com/adityasharma1307/qknot).
+
+## GitHub Action
+
+```yaml
+name: pqmigrate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # to upload SARIF
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: adityasharma1307/pqmigrate@COMMIT_SHA  # pin to a release commit
+        with:
+          fail-on: high  # optional
+```
+
+The action installs pqmigrate from its own checkout with pip, scans the
+repository, and uploads the SARIF file to code scanning. Inputs: `path`,
+`fail-on`, `sarif-file`, `upload-sarif` (set `"false"` when code scanning is not
+available, for example on a private repository without GitHub Advanced
+Security), `category`, and `python-version`. It needs no secrets.
+
+## Limits
+
+This is rule-based and will miss things. It does not see algorithms chosen at
+runtime, indirect calls, or libraries outside the rule table, and it cannot tell
+what a server actually negotiates. Config detection is line-based: it does not
+follow `Include` directives or know your OpenSSL or OpenSSH defaults, so a server
+with no explicit setting gets no finding. It does not unpack archives, follow
+symlinks, read encrypted keys, or validate certificate trust. It skips `.git`,
+`node_modules` and files over 5 MB. Python files over 256 KiB and other source
+files over 200,000 tokens are skipped and counted.
+
+## Speed
+
+On Linux x86-64 with Python 3.13.5, a synthetic tree of 50,000 small files
+(100 with findings) scanned in 0.61 s, excluding the time to create it. Run
+`python benchmarks/scan.py` to reproduce this and the 5 MB parser cases.
+
+## License
+
+MIT.
