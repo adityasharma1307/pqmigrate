@@ -421,8 +421,8 @@ class HostileNameRenderTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
-        name = os.fsdecode(b"bad\xff\n\x1b[31mname.py")
         try:
+            name = os.fsdecode(b"bad\xff\n\x1b[31mname.py")
             (self.root / name).write_text(RSA_SOURCE, encoding="utf-8")
             (self.root / os.fsdecode(b"skip\xfe.py")).write_text(
                 RSA_SOURCE + 'print "x"\n', encoding="utf-8"
