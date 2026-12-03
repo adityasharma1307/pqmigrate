@@ -6,11 +6,12 @@ import click
 
 from pqmigrate.report import render_json, render_text
 from pqmigrate.report.cbom import render_cbom
+from pqmigrate.report.html import render_html
 from pqmigrate.report.sarif import render_sarif
 from pqmigrate.scan import resolve_root, scan_report
 
 _SEVERITY = ("info", "low", "medium", "high")
-_FORMATS = ("text", "json", "cbom", "sarif")
+_FORMATS = ("text", "json", "cbom", "sarif", "html")
 
 
 @click.group()
@@ -55,9 +56,13 @@ def scan_command(
     if output_format == "text":
         report = render_text(result, verbose=verbose)
     else:
-        report = {"json": render_json, "cbom": render_cbom, "sarif": render_sarif}[output_format](
-            result
-        )
+        renderers = {
+            "json": render_json,
+            "cbom": render_cbom,
+            "sarif": render_sarif,
+            "html": render_html,
+        }
+        report = renderers[output_format](result)
     if output is None:
         click.echo(report)
     else:
