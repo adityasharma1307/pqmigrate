@@ -3,7 +3,11 @@
 import os
 import stat
 from collections.abc import Iterator
-from pathlib import Path, PureWindowsPath
+from contextlib import ExitStack
+from pathlib import Path
+
+if os.name == "nt":
+    from pqmigrate.scan._windows import locked_directory, open_file
 
 MAX_FILE_BYTES = 5_000_000
 _SKIP = {".git", "node_modules"}
@@ -26,7 +30,10 @@ def _read_file(
     if not stat.S_ISREG(info.st_mode) or _link(info) or info.st_size > MAX_FILE_BYTES:
         return None
     try:
-        fd = os.open(path, _FILE_FLAGS | _NOFOLLOW, dir_fd=directory)
+        if os.name == "nt":
+            fd = open_file(Path(path))
+        else:
+            fd = os.open(path, _FILE_FLAGS | _NOFOLLOW, dir_fd=directory)
     except OSError:
         return None
     try:
@@ -42,10 +49,6 @@ def _read_file(
             return data if len(data) <= MAX_FILE_BYTES else None
     except OSError:
         return None
-
-
-def _relative_name(path: Path) -> str:
-    return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in path.as_posix())
 
 
 def _children(directory: Path | int) -> list[os.DirEntry]:
@@ -70,11 +73,8 @@ def _open_directory(path: Path | str, info: os.stat_result, parent: int | None =
     return fd
 
 
-def _walk_descriptors(root: Path, info: os.stat_result) -> Iterator[tuple[str, bytes]]:
-    try:
-        fd = _open_directory(root, info)
-    except OSError:
-        return
+def _walk_descriptors(fd: int) -> Iterator[tuple[str, bytes]]:
+    """Take ownership of fd and keep each directory open during traversal."""
     stack = [(fd, Path(), iter(_children(fd)))]
     try:
         while stack:
@@ -97,41 +97,91 @@ def _walk_descriptors(root: Path, info: os.stat_result) -> Iterator[tuple[str, b
                 continue
             data = _read_file(entry.name, entry_info, parent)
             if data is not None:
-                yield _relative_name(path), data
+                yield path.as_posix(), data
     finally:
         for descriptor, _, _ in reversed(stack):
             os.close(descriptor)
 
 
-def _walk_paths(root: Path) -> Iterator[tuple[str, bytes]]:
-    pending = [root]
-    while pending:
-        path = pending.pop()
-        try:
-            info = path.lstat()
-        except OSError:
-            continue
+def _walk_posix(path: Path) -> Iterator[tuple[str, bytes]]:
+    parts = path.parts[bool(path.anchor) :]
+    with ExitStack() as parents:
+        parent = os.open(path.anchor or ".", _DIR_FLAGS)
+        parents.callback(os.close, parent)
+        for component in parts[:-1]:
+            info = os.stat(component, dir_fd=parent, follow_symlinks=False)
+            if _link(info):
+                return
+            parent = _open_directory(component, info, parent)
+            parents.callback(os.close, parent)
+        name = parts[-1] if parts else "."
+        info = os.stat(name, dir_fd=parent, follow_symlinks=False)
         if _link(info):
-            continue
+            return
         if stat.S_ISDIR(info.st_mode):
-            pending.extend(Path(entry.path) for entry in reversed(_children(path)))
-        elif (data := _read_file(path, info)) is not None:
-            yield _relative_name(path.relative_to(root)), data
+            yield from _walk_descriptors(_open_directory(name, info, parent))
+        elif (data := _read_file(name, info, parent)) is not None:
+            yield name, data
+
+
+def _walk_locked_paths(root: Path) -> Iterator[tuple[str, bytes]]:
+    """Walk below an already locked Windows root, keeping ancestor handles open."""
+    stack = [(ExitStack(), iter(_children(root)))]
+    try:
+        while stack:
+            handles, entries = stack[-1]
+            entry = next(entries, None)
+            if entry is None:
+                stack.pop()
+                handles.close()
+                continue
+            path = Path(entry.path)
+            try:
+                info = entry.stat(follow_symlinks=False)
+                if _link(info):
+                    continue
+                if stat.S_ISDIR(info.st_mode):
+                    with ExitStack() as directory:
+                        directory.enter_context(locked_directory(path))
+                        stack.append((directory.pop_all(), iter(_children(path))))
+                    continue
+            except OSError:
+                continue
+            if (data := _read_file(path, info)) is not None:
+                yield path.relative_to(root).as_posix(), data
+    finally:
+        for handles, _ in reversed(stack):
+            handles.close()
+
+
+def _walk_windows(path: Path) -> Iterator[tuple[str, bytes]]:
+    root = Path(os.path.abspath(path))
+    if root.drive.startswith("\\\\"):
+        raise ValueError("Network and device paths cannot be scanned")
+    if any(":" in part for part in root.parts[1:]):
+        raise ValueError("Alternate data streams cannot be scanned")
+    with ExitStack() as parents:
+        for component in reversed(root.parents):
+            if _link(component.lstat()):
+                return
+            parents.enter_context(locked_directory(component))
+        info = root.lstat()
+        if _link(info):
+            return
+        if stat.S_ISDIR(info.st_mode):
+            parents.enter_context(locked_directory(root))
+            yield from _walk_locked_paths(root)
+        elif (data := _read_file(root, info)) is not None:
+            yield root.name, data
 
 
 def walk(path: Path) -> Iterator[tuple[str, bytes]]:
     """Yield paths relative to a directory root (or just the supplied file's name)."""
-    if os.name == "nt" and PureWindowsPath(path).drive.startswith("\\\\"):
-        raise ValueError("Network and device paths cannot be scanned")
-    if path.name.lower() in _SKIP:
+    if any(part.lower() in _SKIP for part in path.parts[bool(path.anchor) :]):
         return
-    info = path.lstat()
-    if _link(info):
-        return
-    if stat.S_ISDIR(info.st_mode):
-        if _DESCRIPTOR_WALK:
-            yield from _walk_descriptors(path, info)
-        else:
-            yield from _walk_paths(path)
-    elif (data := _read_file(path, info)) is not None:
-        yield _relative_name(Path(path.name)), data
+    if os.name == "nt":
+        yield from _walk_windows(path)
+    elif _DESCRIPTOR_WALK:
+        yield from _walk_posix(path)
+    else:
+        raise OSError("This platform does not provide safe directory traversal")

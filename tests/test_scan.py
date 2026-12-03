@@ -15,6 +15,7 @@ from test_corpus import assets
 from pqmigrate.report import render_json, render_text
 from pqmigrate.rules import load_rules
 from pqmigrate.scan import scan
+from pqmigrate.scan import walker
 from pqmigrate.scan.walker import MAX_FILE_BYTES, walk
 
 PYTHON_RSA = b"""from cryptography.hazmat.primitives.asymmetric import rsa
@@ -28,7 +29,7 @@ class ScanTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
 
     def write(self, name: str, data: bytes) -> Path:
         path = self.root / name
@@ -78,6 +79,23 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(scan(target), [])
         self.assertEqual(scan(target / "file.py"), [])
         self.assertEqual(scan(target / "escaped"), [])
+        self.assertEqual(scan(target / "escaped" / real.name), [])
+        self.assertEqual(scan(target / "loop" / "escaped" / real.name), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows share-mode regression")
+    def test_windows_directory_cannot_be_replaced_during_walk(self):
+        source = self.write("scan/sub/key.py", PYTHON_RSA)
+        target = self.root / "scan"
+        original = walker._children
+
+        def try_replacing(directory):
+            if directory == source.parent:
+                with self.assertRaises(PermissionError):
+                    source.parent.rename(self.root / "renamed")
+            return original(directory)
+
+        with patch.object(walker, "_children", side_effect=try_replacing):
+            self.assertEqual([item.location.path for item in scan(target)], ["sub/key.py"])
 
     def test_scan_does_not_execute_import_or_connect(self):
         marker = self.root / "executed"
@@ -151,10 +169,16 @@ class ScanTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "Windows does not support control characters in names")
     def test_control_sequences_are_not_emitted(self):
-        self.write("unsafe\x1b[31m\n.py", PYTHON_RSA)
-        output = render_text(scan(self.root))
+        names = {"unsafe\x1b[31m\n.py", r"unsafe\x1b[31m\n.py"}
+        for name in names:
+            self.write(name, PYTHON_RSA)
+        findings = scan(self.root)
+        output = render_text(findings)
         self.assertNotIn("\x1b", output)
-        self.assertIn("unsafe", output)
+        self.assertEqual({item.location.path for item in findings}, names)
+        self.assertEqual(len({item.id for item in findings}), 2)
+        for name in names:
+            self.assertIn(json.dumps(name), output)
 
     def test_adversarial_minified_file_finishes(self):
         bundle = b"const c=require('node:crypto');" + b";a()" * 1_000_000

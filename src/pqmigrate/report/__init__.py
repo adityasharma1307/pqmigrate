@@ -27,7 +27,7 @@ def render_text(findings: Sequence[Finding]) -> str:
     count = len(findings)
     lines = [f"{count} finding{'s' if count != 1 else ''}."]
     for item in findings:
-        location = json.dumps(item.location.path, ensure_ascii=False)
+        location = json.dumps(item.location.path)
         if item.location.line is not None:
             location += f":{item.location.line}"
         details = [item.quantum_status, item.confidence + " confidence"]
