@@ -6,7 +6,9 @@ import tokenize
 import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
+from pqmigrate.scan.pyflow import INFERRED, analyse
 from pqmigrate.scan.result import SourceSkipped
 
 MAX_PYTHON_BYTES = 256 * 1024
@@ -34,7 +36,17 @@ class _Scope:
         return None
 
 
-def _record_binding(node: ast.AST, scope: _Scope) -> None:
+class PythonCall(NamedTuple):
+    symbol: str
+    line: int
+    position: int
+    # Candidate string values of the first argument; empty when not a known literal.
+    literals: tuple[str, ...]
+    # True when the module was traced through a helper (scan/pyflow.py), not an import.
+    inferred: bool = False
+
+
+def _record_binding(node: ast.AST, scope: _Scope, stores: dict[int, str]) -> None:
     if isinstance(node, ast.Import):
         for item in node.names:
             root = item.name.split(".", 1)[0]
@@ -45,7 +57,7 @@ def _record_binding(node: ast.AST, scope: _Scope) -> None:
                 target = f"{node.module}.{item.name}" if not node.level and node.module else None
                 scope.bind(item.asname or item.name, target)
     elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-        scope.bind(node.id)
+        scope.bind(node.id, stores.get(id(node)))
     elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         scope.bind(node.name)
     elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar, ast.MatchMapping)):
@@ -90,7 +102,7 @@ def _symbol(expr: ast.AST, scope: _Scope) -> str | None:
     return None
 
 
-def calls(source: str) -> Iterator[tuple[str, int, int, str | None]]:
+def calls(source: str) -> Iterator[PythonCall]:
     try:
         if len(source) > _MAX_STATEMENT_TOKENS:
             _check_statements(source)
@@ -113,17 +125,18 @@ def _check_statements(source: str) -> None:
                 raise SourceSkipped("python_complexity")
 
 
-def _calls(source: str) -> Iterator[tuple[str, int, int, str | None]]:
+def _calls(source: str) -> Iterator[PythonCall]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
         warnings.simplefilter("ignore", DeprecationWarning)
         tree = ast.parse(source)
 
+    indirect = analyse(tree)
     pending: list[tuple[ast.AST, _Scope]] = [(tree, _Scope())]
     visited_calls: list[tuple[ast.Call, _Scope]] = []
     while pending:
         node, scope = pending.pop()
-        _record_binding(node, scope)
+        _record_binding(node, scope, indirect.stores)
         if isinstance(node, ast.Call):
             visited_calls.append((node, scope))
         pending.extend(_scoped_children(node, scope))
@@ -132,4 +145,15 @@ def _calls(source: str) -> Iterator[tuple[str, int, int, str | None]]:
             argument = node.args[0] if node.args else None
             literal = argument.value if isinstance(argument, ast.Constant) else None
             literal = literal if isinstance(literal, str) and len(literal) <= 128 else None
-            yield symbol, node.lineno, node.col_offset, literal
+            inferred = symbol.startswith(INFERRED)
+            yield PythonCall(
+                symbol.removeprefix(INFERRED),
+                node.lineno,
+                node.col_offset,
+                (literal,) if literal is not None else (),
+                inferred,
+            )
+        elif (traced := indirect.calls.get(id(node))) is not None:
+            symbol, literals = traced
+            literals = tuple(value for value in literals if len(value) <= 128)
+            yield PythonCall(symbol, node.lineno, node.col_offset, literals, True)

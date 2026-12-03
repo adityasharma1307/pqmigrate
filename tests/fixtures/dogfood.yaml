@@ -1,0 +1,118 @@
+# Indirect module use inside one Python file (scan/pyflow.py). Hand-written reductions of
+# the patterns qknot uses; not copied from qknot.
+positive:
+  - id: helper-returns-module
+    path: example.py
+    content: |
+      def _load_mldsa():
+          try:
+              from cryptography.hazmat.primitives.asymmetric import mldsa
+          except ImportError:
+              return None
+          return mldsa
+
+      def probe():
+          mod = _load_mldsa()
+          if mod is not None:
+              mod.MLDSA65PrivateKey.generate()
+    findings: [{rule_id: source.ml-dsa, line: 11}]
+  - id: class-attribute-module-and-constant-names
+    path: example.py
+    content: |
+      class Backend:
+          _NAMES = {"fast": "ML-DSA-44", "strong": "ML-DSA-87"}
+          _cached = None
+
+          def __init__(self, level):
+              self.name = self._NAMES[level]
+              self._lib = self._load()
+
+          @classmethod
+          def _load(cls):
+              if cls._cached is not None:
+                  return cls._cached
+              import oqs
+              cls._cached = oqs
+              return oqs
+
+          def keypair(self):
+              return self._lib.Signature(self.name).generate_keypair()
+    findings: [{rule_id: source.ml-dsa, line: 18}]
+  - id: helper-returns-classical-module
+    path: example.py
+    content: |
+      def backend():
+          from cryptography.hazmat.primitives.asymmetric import ec
+          return ec
+      curve = backend()
+      curve.ECDH()
+    findings: [{rule_id: source.ecdh, line: 5}]
+benign:
+  - id: helper-returns-unrelated-module
+    path: example.py
+    content: |
+      def load():
+          import json
+          return json
+      lib = load()
+      lib.Signature("ML-DSA-44")
+    findings: []
+  - id: helper-returns-two-modules
+    path: example.py
+    content: |
+      def load(real):
+          if real:
+              import oqs
+              return oqs
+          import local_stub
+          return local_stub
+      lib = load()
+      lib.Signature("ML-DSA-44")
+    findings: []
+  - id: helper-result-rebound
+    path: example.py
+    content: |
+      def load():
+          from cryptography.hazmat.primitives.asymmetric import mldsa
+          return mldsa
+      mod = load()
+      mod = replacement
+      mod.MLDSA65PrivateKey.generate()
+    findings: []
+  - id: helper-name-shadowed
+    path: example.py
+    content: |
+      def load():
+          import oqs
+          return oqs
+      load = fake_loader
+      lib = load()
+      lib.Signature("ML-DSA-44")
+    findings: []
+  - id: attribute-assigned-two-ways
+    path: example.py
+    content: |
+      class Backend:
+          def __init__(self, stub):
+              self._lib = self._load()
+              if stub:
+                  self._lib = stub
+          def _load(self):
+              import oqs
+              return oqs
+          def run(self):
+              self._lib.Signature("ML-DSA-65")
+    findings: []
+  - id: attribute-algorithm-chosen-at-runtime
+    path: example.py
+    content: |
+      class Backend:
+          def __init__(self, name):
+              self.name = name
+              self._lib = self._load()
+          def _load(self):
+              import oqs
+              return oqs
+          def run(self):
+              self._lib.Signature(self.name)
+    findings: []
