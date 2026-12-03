@@ -297,7 +297,7 @@ class HostileNameTests(unittest.TestCase):
                 )
                 os.write(fd, PYTHON_RSA.encode())
                 os.close(fd)
-            except OSError as error:
+            except (OSError, UnicodeError) as error:
                 self.skipTest(f"this platform rejects non-UTF-8 names: {error}")
             result = scan_report(root)
         self.assertEqual(len(result.findings), 1)
