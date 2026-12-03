@@ -1,0 +1,96 @@
+# Data for `pqmigrate plan`: lane wording and plain-words fixes.
+# Each entry lists the source ids from sources.yaml that back its wording. Claims that could
+# not be checked against a primary source are left out.
+sections:
+  harvest_now_decrypt_later:
+    title: "Lane 2: harvest now, decrypt later (start now)"
+    urgency: >-
+      Key exchange and long-lived encrypted data. Traffic recorded today can be decrypted once a
+      quantum computer exists, so data that must stay secret for years warrants the earliest move.
+    source_ids: [nist-ir-8547]
+  forge_later:
+    title: "Lane 1: forge later (plan now, move trust roots first)"
+    urgency: >-
+      Signatures, certificates and code signing break only once a quantum computer exists. NIST
+      deprecates RSA, ECDSA and EdDSA after 2030 and disallows them after 2035. Firmware, code-signing
+      and other long-lived trust roots are hard to change, so move them first.
+    source_ids: [nist-ir-8547, ncsc-pqc-timelines, cnsa-2.0]
+  inspect:
+    title: "Needs a closer look (use not known)"
+    urgency: >-
+      Quantum-vulnerable keys whose use the scanner could not tell. Decide whether each one signs or
+      encrypts, then follow that lane.
+    source_ids: [nist-ir-8547]
+  low:
+    title: "Low priority (no quantum break)"
+    urgency: >-
+      Symmetric ciphers and hashes are not broken by Shor's algorithm.
+    source_ids: [nist-ir-8547]
+  progress:
+    title: "Already post-quantum or hybrid (progress)"
+    urgency: >-
+      Post-quantum or hybrid algorithms already in use.
+    source_ids: [nist-fips-203, nist-fips-204, nist-fips-205]
+
+# First matching entry wins. An entry matches on section, then on algorithms and families if listed.
+fixes:
+  - id: fix.dsa
+    section: forge_later
+    algorithms: [DSA]
+    replace_with: "ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems."
+    hybrid: "Not needed for new signatures. DSA is no longer approved for signing; keep it only to verify old signatures."
+    library: "OpenSSL 3.5 or later."
+    source_ids: [nist-fips-186-5, nist-fips-204, cnsa-2.0, openssl-3.5]
+  - id: fix.certificate
+    section: forge_later
+    families: [cert]
+    replace_with: "Reissue with ML-DSA-65 or ML-DSA-87 keys (RFC 9881) once the CA and relying parties support them."
+    hybrid: "Yes while old verifiers remain: composite ML-DSA certificates (RFC 10073)."
+    library: "OpenSSL 3.5 or later."
+    hedge: &slh_hedge >-
+      For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices. It is not a
+      compliance route: CNSA 2.0 approves neither SLH-DSA nor Ed25519 for national security systems.
+    source_ids: [ietf-rfc-9881, ietf-rfc-10073, nist-fips-204, nist-fips-205, cnsa-2.0, openssl-3.5]
+  - id: fix.signature
+    section: forge_later
+    replace_with: "ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems."
+    hybrid: >-
+      Yes while verifiers catch up: composite ML-DSA in X.509 (RFC 10073), ssh-mldsa44-ed25519 in
+      OpenSSH 10.6, or a hybrid Ed25519 + ML-DSA-87 release signature with `pqmigrate sign`.
+    library: "OpenSSL 3.5 or later for ML-DSA; qknot (via `pqmigrate sign`) for release artefacts."
+    hedge: *slh_hedge
+    source_ids: [nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, cnsa-2.0, openssl-3.5]
+  - id: fix.rsa-encryption
+    section: harvest_now_decrypt_later
+    algorithms: [RSA]
+    families: [cipher, key]
+    replace_with: "ML-KEM-768 (FIPS 203) to establish a key, then AES-256; ML-KEM-1024 for CNSA 2.0 systems."
+    hybrid: "Optional: combine ML-KEM with an ECDH share using a combiner from SP 800-227."
+    library: "OpenSSL 3.5 or later."
+    source_ids: [nist-fips-203, nist-sp-800-227, cnsa-2.0, openssl-3.5]
+  - id: fix.key-exchange
+    section: harvest_now_decrypt_later
+    replace_with: "ML-KEM-768 (FIPS 203), the NIST default; ML-KEM-1024 for CNSA 2.0 systems."
+    hybrid: >-
+      Yes during the transition: X25519MLKEM768 in TLS 1.3 (RFC 10024) and mlkem768x25519-sha256 in
+      SSH. NSA does not require hybrids for national security systems.
+    library: "OpenSSL 3.5 or later, Go 1.24 or later (crypto/tls, crypto/mlkem), JDK 27, OpenSSH 10.0 or later."
+    source_ids: [nist-fips-203, nist-ir-8547, ietf-rfc-10024, openssl-3.5, go-1.24, openjdk-jep-527, openssh-release-notes, cnsa-2.0]
+  - id: fix.inspect
+    section: inspect
+    replace_with: "Signing keys: follow the forge-later fix (ML-DSA). Encryption or key-exchange keys: follow the harvest-now fix (ML-KEM)."
+    hybrid: "As for the lane the key belongs to."
+    library: "OpenSSL 3.5 or later."
+    source_ids: [nist-ir-8547, nist-fips-203, nist-fips-204]
+  - id: fix.symmetric
+    section: low
+    replace_with: "Keep. NIST sees no need to leave SHA-2 and counts AES-128 as category 1; CNSA 2.0 requires AES-256 and SHA-384 or SHA-512."
+    hybrid: "Not applicable."
+    library: "No change needed outside a CNSA 2.0 profile."
+    source_ids: [nist-ir-8547, cnsa-2.0]
+  - id: fix.progress
+    section: progress
+    replace_with: "Nothing to replace. Check the parameter set: NIST's default is ML-KEM-768; CNSA 2.0 uses ML-KEM-1024 and ML-DSA-87."
+    hybrid: "Keep hybrids where old peers still connect."
+    library: "No change."
+    source_ids: [nist-ir-8547, nist-fips-203, nist-fips-204, cnsa-2.0]

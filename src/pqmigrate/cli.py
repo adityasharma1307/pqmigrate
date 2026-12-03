@@ -58,6 +58,11 @@ def scan_command(
             raise click.exceptions.Exit(1)
 
 
+from pqmigrate.cli_plan import plan_command  # noqa: E402
+
+cli.add_command(plan_command)
+
+
 def main() -> None:
     # Exclusion globs are relative to the scan root, not the shell's working directory.
     cli(windows_expand_args=False)
