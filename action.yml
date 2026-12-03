@@ -13,6 +13,9 @@ inputs:
   fail-on:
     description: Fail the step when a finding is at or above this severity (info, low, medium, high). Empty disables.
     default: ""
+  allow-skips:
+    description: When fail-on is set, still succeed if the only reason to fail is that some files could not be scanned.
+    default: "false"
   sarif-file:
     description: Where to write the SARIF report, relative to the workspace unless absolute.
     default: pqmigrate.sarif
@@ -60,6 +63,7 @@ runs:
         PQMIGRATE: ${{ steps.install.outputs.pqmigrate }}
         SCAN_PATH: ${{ inputs.path }}
         FAIL_ON: ${{ inputs.fail-on }}
+        ALLOW_SKIPS: ${{ inputs.allow-skips }}
         SARIF_FILE: ${{ inputs.sarif-file }}
         WORKSPACE: ${{ github.workspace }}
       run: |
@@ -75,6 +79,7 @@ runs:
         esac
         args=(scan "$SCAN_PATH" --format sarif --output "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        if [ "$ALLOW_SKIPS" = "true" ]; then args+=(--allow-skips); fi
         set +e
         "$PQMIGRATE" "${args[@]}"
         code=$?
@@ -95,6 +100,7 @@ runs:
       shell: bash
       env:
         FAIL_ON: ${{ inputs.fail-on }}
+        ALLOW_SKIPS: ${{ inputs.allow-skips }}
       run: |
         echo "::error::pqmigrate found findings at or above severity $FAIL_ON."
         exit 1

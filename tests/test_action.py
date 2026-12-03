@@ -27,6 +27,8 @@ class ActionDefinitionTests(unittest.TestCase):
         self.assertIn('"$PQMIGRATE" "${args[@]}"', text)
         self.assertIn("WORKSPACE", text)
         self.assertIn("SCAN_PATH=", text)
+        self.assertIn("allow-skips", text)
+        self.assertIn("--allow-skips", text)
 
 
 class ConsoleScriptIsolationTests(unittest.TestCase):

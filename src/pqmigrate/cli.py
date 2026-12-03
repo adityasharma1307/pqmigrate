@@ -1,9 +1,11 @@
 """Command-line entry point."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import click
 
+from pqmigrate.ingest import ingest_cbom
 from pqmigrate.report import render_json, render_text
 from pqmigrate.report.cbom import render_cbom
 from pqmigrate.report.html import render_html
@@ -30,6 +32,12 @@ def cli() -> None:
     help="Write the report to this file (UTF-8) instead of standard output.",
 )
 @click.option("--exclude", multiple=True, help="Skip matching relative paths. Can be repeated.")
+@click.option(
+    "--ingest",
+    "ingest",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Add findings from a CycloneDX 1.4, 1.5 or 1.6 CBOM file.",
+)
 @click.option("--fail-on", type=click.Choice(_SEVERITY), help="Exit 1 at or above this severity.")
 @click.option(
     "--allow-skips", is_flag=True, help="Do not fail --fail-on because files were skipped."
@@ -40,6 +48,7 @@ def scan_command(
     output_format: str,
     output: Path | None,
     exclude: tuple[str, ...],
+    ingest: Path | None,
     fail_on: str | None,
     allow_skips: bool,
     verbose: bool,
@@ -53,6 +62,23 @@ def scan_command(
         raise click.ClickException(
             "Could not read the scan path or load the bundled rules."
         ) from None
+    if ingest is not None:
+        try:
+            imported = ingest_cbom(ingest)
+        except FileNotFoundError:
+            raise click.ClickException("The --ingest file does not exist.") from None
+        except (OSError, ValueError):
+            raise click.ClickException("Could not ingest the CBOM file.") from None
+        findings = sorted(
+            [*result.findings, *imported],
+            key=lambda item: (
+                item.location.path,
+                item.location.line or 0,
+                item.rule_id,
+                item.id,
+            ),
+        )
+        result = replace(result, findings=findings)
     if output_format == "text":
         report = render_text(result, verbose=verbose)
     else:

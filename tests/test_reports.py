@@ -224,6 +224,38 @@ def _assert_valid_utf8_json(text: str, validator) -> dict:
     walk(document)
     return document
 
+    def test_cli_ingest_merges_cbom_findings(self):
+        cbom = Path(__file__).parent / "fixtures" / "cbom" / "cbomkit-1.6.json"
+        with tempfile.TemporaryDirectory() as directory:
+            empty = Path(directory).resolve()
+            completed = subprocess.run(
+                [sys.executable, "-m", "pqmigrate.cli", "scan", str(empty), "--format", "json"]
+                + ["--ingest", str(cbom)],
+                capture_output=True,
+                check=True,
+                text=True,
+            )
+        data = json.loads(completed.stdout)
+        self.assertGreater(len(data["findings"]), 0)
+        self.assertTrue(any(item["evidence_kind"] == "cbom" for item in data["findings"]))
+
+    def test_cli_ingest_missing_file_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "pqmigrate.cli",
+                    "scan",
+                    directory,
+                    "--ingest",
+                    "/no/such.cbom",
+                ],
+                capture_output=True,
+            )
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn(b"ingest", completed.stderr.lower())
+
 
 class HostileNameTests(unittest.TestCase):
     def setUp(self):
@@ -311,3 +343,78 @@ class HostileNameTests(unittest.TestCase):
         html = render_html(result)
         html.encode("utf-8")
         self.assertIn("bad\\udcff.py", html)
+
+
+class EvidenceKindAndSkipTests(unittest.TestCase):
+    def test_new_evidence_kinds_validate_in_cbom_and_sarif(self):
+        findings = [
+            _hostile_finding("keys/legacy.der", 1),
+            _hostile_finding("release/pkg.sig", 2),
+            _hostile_finding("imported.cdx.json", 3),
+        ]
+        findings[0] = Finding(
+            **{**findings[0].__dict__, "evidence_kind": "der_key", "key_size_bits": 2048}
+        )
+        findings[1] = Finding(
+            **{
+                **findings[1].__dict__,
+                "evidence_kind": "signature_file",
+                "family": "signature",
+                "algorithm": "RSA",
+            }
+        )
+        findings[2] = Finding(**{**findings[2].__dict__, "evidence_kind": "cbom", "family": "kex"})
+        result = ScanResult(findings, 3, {})
+        cbom = _assert_valid_utf8_json(render_cbom(result), cbom_validator())
+        by_kind = {}
+        for component in cbom["components"]:
+            props = {row["name"]: row["value"] for row in component["properties"]}
+            by_kind[props["pqmigrate:evidence_kind"]] = component
+        self.assertEqual(
+            by_kind["der_key"]["cryptoProperties"]["relatedCryptoMaterialProperties"]["format"],
+            "DER",
+        )
+        self.assertEqual(
+            by_kind["signature_file"]["cryptoProperties"]["relatedCryptoMaterialProperties"][
+                "type"
+            ],
+            "signature",
+        )
+        self.assertEqual(by_kind["cbom"]["cryptoProperties"]["assetType"], "algorithm")
+        sarif = _assert_valid_utf8_json(render_sarif(result), sarif_validator())
+        reported = {item["properties"]["evidence_kind"] for item in sarif["runs"][0]["results"]}
+        self.assertEqual(reported, {"der_key", "signature_file", "cbom"})
+
+    def test_skipped_paths_appear_in_cbom_sarif_and_html(self):
+        finding = _hostile_finding("app.py", 0)
+        result = ScanResult(
+            [finding],
+            1,
+            {"oversized": 2, "symlink": 1},
+            (
+                ("big.bin", "oversized"),
+                ("also.bin", "oversized"),
+                ("link.py", "symlink"),
+            ),
+        )
+        cbom = _assert_valid_utf8_json(render_cbom(result), cbom_validator())
+        props = [(row["name"], row["value"]) for row in cbom["metadata"]["properties"]]
+        self.assertIn(("pqmigrate:coverage_gaps", "2"), props)
+        paths = [value for name, value in props if name == "pqmigrate:skipped-path"]
+        self.assertEqual(
+            paths, ["big.bin (oversized)", "also.bin (oversized)", "link.py (symlink)"]
+        )
+        sarif = _assert_valid_utf8_json(render_sarif(result), sarif_validator())
+        run = sarif["runs"][0]
+        self.assertEqual(
+            [item["path"] for item in run["properties"]["coverage_gaps"]],
+            ["big.bin", "also.bin"],
+        )
+        notes = run["invocations"][0]["toolExecutionNotifications"]
+        self.assertEqual(len(notes), 2)
+        self.assertIn("big.bin", notes[0]["message"]["text"])
+        html = render_html(result)
+        self.assertIn("big.bin", html)
+        self.assertIn("coverage gap", html)
+        self.assertIn("policy skip", html)
+        self.assertIn("<tr><td>over 5 MB</td><td>2</td></tr>", html)

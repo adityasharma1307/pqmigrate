@@ -1,8 +1,7 @@
 """CycloneDX 1.6 cryptography bill of materials (CBOM)."""
 
-import json
-
 from pqmigrate.model import Finding
+from pqmigrate.report import dumps_safe
 from pqmigrate.report._common import TOOL_NAME, safe_text, tool_version
 from pqmigrate.scan.result import ScanResult
 
@@ -21,6 +20,11 @@ def _primitive(item: Finding) -> str:
 
 
 def _crypto_properties(item: Finding) -> dict:
+    if item.evidence_kind == "signature_file":
+        return {
+            "assetType": "related-crypto-material",
+            "relatedCryptoMaterialProperties": {"type": "signature"},
+        }
     if item.family == "cert":
         certificate: dict = {"certificateFormat": "X.509"}
         if item.expires_at is not None:
@@ -30,6 +34,8 @@ def _crypto_properties(item: Finding) -> dict:
         material: dict = {"type": "key"}
         if item.key_size_bits is not None:
             material["size"] = item.key_size_bits
+        if item.evidence_kind == "der_key":
+            material["format"] = "DER"
         return {"assetType": "related-crypto-material", "relatedCryptoMaterialProperties": material}
     algorithm: dict = {"primitive": _primitive(item)}
     if item.quantum_status == "broken_by_shor":
@@ -89,9 +95,17 @@ def build_cbom(result: ScanResult) -> dict:
             "properties": [
                 {"name": "pqmigrate:scanned_files", "value": str(result.scanned_files)},
                 {"name": "pqmigrate:skipped", "value": str(result.skipped)},
+                {"name": "pqmigrate:coverage_gaps", "value": str(len(result.coverage_gaps))},
                 *(
                     {"name": f"pqmigrate:skipped:{reason}", "value": str(count)}
                     for reason, count in result.skip_reasons.items()
+                ),
+                *(
+                    {
+                        "name": "pqmigrate:skipped-path",
+                        "value": f"{safe_text(path)} ({reason})",
+                    }
+                    for path, reason in result.skipped_paths
                 ),
             ],
         },
@@ -100,4 +114,4 @@ def build_cbom(result: ScanResult) -> dict:
 
 
 def render_cbom(result: ScanResult) -> str:
-    return json.dumps(build_cbom(result), indent=2)
+    return dumps_safe(build_cbom(result))

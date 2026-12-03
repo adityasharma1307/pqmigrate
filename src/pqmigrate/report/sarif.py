@@ -1,9 +1,8 @@
 """SARIF 2.1.0 output for code-scanning tools."""
 
-import json
-
 from pqmigrate.model import Finding
-from pqmigrate.report._common import TOOL_NAME, TOOL_URI, path_uri, tool_version
+from pqmigrate.report import _REASONS, MAX_TEXT_SKIPS, dumps_safe
+from pqmigrate.report._common import TOOL_NAME, TOOL_URI, path_uri, safe_text, tool_version
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
 
@@ -53,6 +52,7 @@ def build_sarif(result: ScanResult) -> dict:
         properties: dict = {
             "quantum_status": item.quantum_status,
             "confidence": item.confidence,
+            "evidence_kind": item.evidence_kind,
             "path_kind": item.path_kind,
             "source_ids": list(item.source_ids),
         }
@@ -94,10 +94,32 @@ def build_sarif(result: ScanResult) -> dict:
                     }
                 },
                 "results": results,
+                "invocations": [
+                    {
+                        "executionSuccessful": True,
+                        "toolExecutionNotifications": [
+                            {
+                                "level": "warning",
+                                "message": {
+                                    "text": (f"{safe_text(path)}: {_REASONS.get(reason, reason)}")
+                                },
+                            }
+                            for path, reason in result.coverage_gaps[:MAX_TEXT_SKIPS]
+                        ],
+                    }
+                ],
                 "properties": {
                     "scanned_files": result.scanned_files,
                     "skipped": result.skipped,
                     "skip_reasons": dict(result.skip_reasons),
+                    "skipped_paths": [
+                        {"path": safe_text(path), "reason": reason}
+                        for path, reason in result.skipped_paths
+                    ],
+                    "coverage_gaps": [
+                        {"path": safe_text(path), "reason": reason}
+                        for path, reason in result.coverage_gaps
+                    ],
                 },
             }
         ],
@@ -105,4 +127,4 @@ def build_sarif(result: ScanResult) -> dict:
 
 
 def render_sarif(result: ScanResult) -> str:
-    return json.dumps(build_sarif(result), indent=2)
+    return dumps_safe(build_sarif(result))
