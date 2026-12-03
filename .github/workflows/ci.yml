@@ -22,10 +22,10 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ['3.10', '3.11', '3.12', '3.13']
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -41,3 +41,66 @@ jobs:
         run: python -m pytest -q -s
       - name: Smoke-test the installed command
         run: pqmigrate scan src --format json
+
+  wheel-install:
+    name: wheel in a clean venv / ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.10', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the wheel
+        shell: bash
+        run: python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/dist"
+      - name: Install the wheel into a fresh venv
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          venv_python="$RUNNER_TEMP/venv/bin/python"
+          [ -x "$venv_python" ] || venv_python="$RUNNER_TEMP/venv/Scripts/python.exe"
+          "$venv_python" -m pip install --quiet --disable-pip-version-check "$RUNNER_TEMP"/dist/pqmigrate-*.whl
+      - name: Run the console script from another directory
+        shell: bash
+        run: |
+          script="$RUNNER_TEMP/venv/bin/pqmigrate"
+          [ -x "$script" ] || script="$RUNNER_TEMP/venv/Scripts/pqmigrate.exe"
+          mkdir -p "$RUNNER_TEMP/elsewhere/fixture"
+          cd "$RUNNER_TEMP/elsewhere"
+          printf '%s\n' 'from Crypto.PublicKey import RSA' 'key = RSA.generate(2048)' > fixture/app.py
+          "$script" --version
+          "$script" scan fixture --format json > report.json
+          grep -q '"source.rsa.key"' report.json
+
+  pipx-install:
+    name: pipx / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Build the wheel
+        run: python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/dist"
+      - name: pipx install the wheel and scan a tiny directory
+        run: |
+          pipx install --python "$(command -v python)" "$RUNNER_TEMP"/dist/pqmigrate-*.whl
+          mkdir -p "$RUNNER_TEMP/elsewhere/fixture"
+          cd "$RUNNER_TEMP/elsewhere"
+          printf '%s\n' 'from Crypto.PublicKey import RSA' 'key = RSA.generate(2048)' > fixture/app.py
+          pqmigrate --version
+          pqmigrate scan fixture --format json > report.json
+          grep -q '"source.rsa.key"' report.json
