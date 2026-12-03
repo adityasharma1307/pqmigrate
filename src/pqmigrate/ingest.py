@@ -79,6 +79,26 @@ def _list(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
+def _encoding(data: bytes) -> str:
+    """UTF-8 (with or without BOM), UTF-16 or UTF-32, found from a BOM or from the NUL pattern
+    of a leading JSON `{`. Anything else is read as UTF-8 and fails there if it is not."""
+    for bom, name in (
+        (b"\xff\xfe\x00\x00", "utf-32"),
+        (b"\x00\x00\xfe\xff", "utf-32"),
+        (b"\xef\xbb\xbf", "utf-8-sig"),
+        (b"\xff\xfe", "utf-16"),
+        (b"\xfe\xff", "utf-16"),
+    ):
+        if data.startswith(bom):
+            return name
+    head = data[:4]
+    if head[:1] == b"{" and head[1:2] == b"\0":
+        return "utf-16-le"
+    if head[:1] == b"\0" and head[1:2] == b"{":
+        return "utf-16-be"
+    return "utf-8"
+
+
 def _read(path: Path) -> dict:
     with open(path, "rb") as handle:
         if os.fstat(handle.fileno()).st_size > MAX_CBOM_BYTES:
@@ -87,7 +107,7 @@ def _read(path: Path) -> dict:
     if len(data) > MAX_CBOM_BYTES:
         raise ValueError("CBOM file is larger than 20 MB")
     try:
-        document = json.loads(data.decode("utf-8-sig"))
+        document = json.loads(data.decode(_encoding(data)))
     except (UnicodeError, ValueError, RecursionError):
         raise ValueError("CBOM file is not valid JSON") from None
     if not isinstance(document, dict) or document.get("bomFormat") != "CycloneDX":
@@ -104,7 +124,8 @@ def is_cbom(path: Path) -> bool:
         return False
     with open(path, "rb") as handle:
         head = handle.read(_HEAD_BYTES)
-    return re.search(rb'"bomFormat"\s*:\s*"CycloneDX"', head) is not None
+    text = head.decode(_encoding(head), errors="ignore")
+    return re.search(r'"bomFormat"\s*:\s*"CycloneDX"', text) is not None
 
 
 def _components(document: dict) -> Iterator[dict]:

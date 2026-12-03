@@ -185,3 +185,47 @@ class IngestTests(unittest.TestCase):
         result = runner.invoke(cli, ["plan", str(bad)])
         self.assertEqual(result.exit_code, 1)
         self.assertIn("Unsupported CycloneDX specVersion", result.output)
+
+
+class EncodingTests(unittest.TestCase):
+    """A CBOM saved as UTF-16 (for example by PowerShell) is ingested, not skipped."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.text = (FIXTURES / "cbomkit-1.4.json").read_text(encoding="utf-8")
+        self.expected = summary(ingest_cbom(FIXTURES / "cbomkit-1.4.json"))
+
+    def test_utf16_utf32_and_utf8_sig_are_ingested(self):
+        encodings = {
+            "utf-16": self.text.encode("utf-16"),
+            "utf-16-le-bom": b"\xff\xfe" + self.text.encode("utf-16-le"),
+            "utf-16-be-bom": b"\xfe\xff" + self.text.encode("utf-16-be"),
+            "utf-16-le-nobom": self.text.encode("utf-16-le"),
+            "utf-16-be-nobom": self.text.encode("utf-16-be"),
+            "utf-32": self.text.encode("utf-32"),
+            "utf-8-sig": self.text.encode("utf-8-sig"),
+        }
+        for name, data in encodings.items():
+            path = self.root / f"{name}.json"
+            path.write_bytes(data)
+            with self.subTest(encoding=name):
+                self.assertTrue(is_cbom(path))
+                self.assertEqual(summary(ingest_cbom(path)), self.expected)
+
+    def test_plan_routes_utf16_cbom(self):
+        path = self.root / "windows.cbom.json"
+        path.write_bytes(self.text.encode("utf-16"))
+        result = CliRunner().invoke(cli, ["plan", str(path), "--format", "json"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(json.loads(result.output)["total_findings"], len(self.expected))
+
+    def test_undecodable_cbom_fails_clearly(self):
+        path = self.root / "bad.json"
+        path.write_bytes(b"\xff\xfe" + b"\x00\xd8" * 10)  # BOM, then lone surrogates
+        with self.assertRaisesRegex(ValueError, "not valid JSON"):
+            ingest_cbom(path)
+        path.write_bytes(b'{"bomFormat": "CycloneDX"}'.decode().encode("latin-1") + b"\xe9")
+        with self.assertRaises(ValueError):
+            ingest_cbom(path)
