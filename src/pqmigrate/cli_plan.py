@@ -6,7 +6,7 @@ import click
 
 from pqmigrate.ingest import ingest_cbom, is_cbom
 from pqmigrate.plan import build_plan, render_plan_json, render_plan_text
-from pqmigrate.scan import scan_report
+from pqmigrate.scan import resolve_root, scan_report
 
 
 @click.command("plan")
@@ -19,6 +19,7 @@ def plan_command(path: Path, output_format: str, exclude: tuple[str, ...]) -> No
     PATH is a directory or file to scan, or a CycloneDX CBOM (.json) from another tool.
     """
     try:
+        path = resolve_root(path)
         if is_cbom(path):
             try:
                 findings = ingest_cbom(path)
