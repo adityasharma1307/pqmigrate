@@ -14,8 +14,19 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import get_args
 
-from pqmigrate.model import Family, Finding, Location
+from pqmigrate.model import (
+    Confidence,
+    EvidenceKind,
+    Family,
+    Finding,
+    Lane,
+    Location,
+    PathKind,
+    QuantumStatus,
+    Severity,
+)
 from pqmigrate.rules import Profile, load_data, load_rules
 
 MAX_CBOM_BYTES = 20 * 1024 * 1024
@@ -28,6 +39,21 @@ SUPPORTED_SPEC_VERSIONS = frozenset({"1.4", "1.5", "1.6"})
 _HEAD_BYTES = 4_096
 _ISO_TIME = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ][0-9:.]{2,15}(?:Z|[+-]\d{2}:?\d{2})?)?")
 _KEY_SIZE = re.compile(r"(?<![0-9])(1024|2048|3072|4096|7680|8192|15360)(?![0-9])")
+
+
+_RULE_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
+_SOURCE_ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
+_ALGORITHM = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ,._+()/-]{0,79}")
+_FINDING_ID = re.compile(r"[0-9a-f]{64}")
+_MAX_SOURCE_IDS = 16
+_ENUMS = {
+    "family": frozenset(get_args(Family)),
+    "severity": frozenset(get_args(Severity)),
+    "quantum_status": frozenset(get_args(QuantumStatus)),
+    "confidence": frozenset(get_args(Confidence)),
+    "evidence_kind": frozenset(get_args(EvidenceKind)),
+}
+_OPTIONAL_ENUMS = {"lane": frozenset(get_args(Lane)), "path_kind": frozenset(get_args(PathKind))}
 
 
 @dataclass(frozen=True)
@@ -213,6 +239,86 @@ def _rule_id(algorithm: str, family: str) -> str:
     return f"cbom.{slug}.{family}"
 
 
+@lru_cache(maxsize=1)
+def _known_fixes() -> frozenset[str]:
+    return frozenset(profile.fix for profile in load_rules().profiles.values() if profile.fix)
+
+
+def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Finding | None:
+    """Rebuild a finding pqmigrate itself wrote, from its `pqmigrate:*` properties.
+
+    The properties are untrusted: every value is checked against the Finding enums or a
+    strict pattern, with a length cap. Free text is never taken from the file: the fix must
+    be one of the bundled fix texts and source ids must exist in sources.yaml. Returns None
+    (so the generic mapping is used) unless every required property is present and valid.
+    """
+    values: dict[str, str] = {}
+    source_ids: list[str] = []
+    for item in _list(component.get("properties"))[:64]:
+        item = _dict(item)
+        name, value = item.get("name"), _text(item.get("value"), 1_024)
+        if not isinstance(name, str) or not name.startswith("pqmigrate:") or value is None:
+            continue
+        key = name[len("pqmigrate:") :]
+        if key == "source_id":
+            source_ids.append(value)
+        else:
+            values.setdefault(key, value)
+    if "rule_id" not in values or len(places) != 1:
+        return None
+    fields: dict[str, str] = {}
+    for key, allowed in _ENUMS.items():
+        if values.get(key) not in allowed:
+            return None
+        fields[key] = values[key]
+    for key, allowed in _OPTIONAL_ENUMS.items():
+        if key in values and values[key] not in allowed:
+            return None
+    algorithm = _text(component.get("name"), 80)
+    if not (
+        _RULE_ID.fullmatch(values["rule_id"]) and algorithm and _ALGORITHM.fullmatch(algorithm)
+    ):
+        return None
+    sources = load_rules().sources
+    cited = tuple(
+        dict.fromkeys(
+            key
+            for key in source_ids[:_MAX_SOURCE_IDS]
+            if _SOURCE_ID.fullmatch(key) and key in sources
+        )
+    )
+    fix = values.get("fix")
+    size = values.get("key_size_bits", "")
+    expires = values.get("expires_at")
+    signature = values.get("certificate_signature_algorithm")
+    path, line = places[0]
+    identity = values.get("id", "")
+    if not _FINDING_ID.fullmatch(identity):
+        identity = hashlib.sha256(
+            f"cbom\0{values['rule_id']}\0{path}\0{line}".encode("utf-8", "surrogatepass")
+        ).hexdigest()
+    return Finding(
+        id=identity,
+        rule_id=values["rule_id"],
+        algorithm=algorithm,
+        family=fields["family"],  # type: ignore[arg-type]
+        lane=values.get("lane"),  # type: ignore[arg-type]
+        severity=fields["severity"],  # type: ignore[arg-type]
+        quantum_status=fields["quantum_status"],  # type: ignore[arg-type]
+        location=Location(path, line),
+        confidence=fields["confidence"],  # type: ignore[arg-type]
+        evidence_kind=fields["evidence_kind"],  # type: ignore[arg-type]
+        fix=fix if fix in _known_fixes() else None,
+        source_ids=cited,
+        key_size_bits=int(size) if size.isdigit() and 0 < int(size) <= 65_536 else None,
+        expires_at=expires if expires and _ISO_TIME.fullmatch(expires[:40]) else None,
+        certificate_signature_algorithm=(
+            signature if signature and _ALGORITHM.fullmatch(signature) else None
+        ),
+        path_kind=values.get("path_kind", "product"),  # type: ignore[arg-type]
+    )
+
+
 def ingest_cbom(path: Path | str) -> list[Finding]:
     """Return findings for the cryptographic assets listed in a CycloneDX CBOM."""
     path = Path(path)
@@ -243,6 +349,9 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
         name = _text(component.get("name")) or ""
         fallback = f"{label}#{_text(component.get('bom-ref')) or name or 'component'}"
         places = _occurrences(component, fallback[:MAX_PATH_LENGTH])
+        if (own := _own_finding(component, places)) is not None:
+            findings.append(own)
+            continue
         new: list[tuple[str, str, Family, Profile, dict]] = []
         if asset_type == "algorithm":
             properties = _dict(crypto.get("algorithmProperties"))
