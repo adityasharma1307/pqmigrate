@@ -135,6 +135,25 @@ positive:
     findings:
       - {rule_id: config.ssh.kex.dh, line: 1}
       - {rule_id: config.ssh.kex.mlkem768x25519, line: 1}
+  - id: sshd-kex-sntrup-only
+    path: sshd_config
+    content: |
+      KexAlgorithms sntrup761x25519-sha512
+    findings:
+      - {rule_id: config.ssh.kex.sntrup761x25519, line: 1, confidence: medium}
+  - id: sshd-kex-sntrup-vendor-name
+    path: sshd_config
+    content: |
+      KexAlgorithms sntrup761x25519-sha512@openssh.com
+    findings:
+      - {rule_id: config.ssh.kex.sntrup761x25519, line: 1, confidence: medium}
+  - id: sshd-kex-sntrup-with-classical
+    path: sshd_config
+    content: |
+      KexAlgorithms sntrup761x25519-sha512,diffie-hellman-group1-sha1
+    findings:
+      - {rule_id: config.ssh.kex.dh, line: 1}
+      - {rule_id: config.ssh.kex.sntrup761x25519, line: 1, confidence: medium}
   - id: ssh-config-kex-classical-then-hybrid
     path: ssh_config
     content: |
@@ -323,3 +342,14 @@ benign:
     content: |
       Banner /etc/issue
       # do not set KexAlgorithms here
+  - id: apache-commented-groups
+    path: conf.d/ssl.conf
+    content: |
+      # SSLOpenSSLConfCmd Groups X25519MLKEM768
+      ServerAdmin webmaster@localhost
+  - id: openssl-commented-groups
+    path: openssl.cnf
+    content: |
+      [ system_default_sect ]
+      # Groups = X25519MLKEM768:ffdhe2048
+      oid_section = new_oids

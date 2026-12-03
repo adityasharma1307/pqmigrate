@@ -26,6 +26,15 @@
     formats: [ssh]
     directives: [KexAlgorithms]
     any: 'mlkem768x25519-sha256'
+- id: config.ssh.kex.sntrup761x25519
+  algorithm: Streamlined NTRU Prime + X25519
+  family: kex
+  profile: ssh-sntrup-hybrid
+  config:
+    formats: [ssh]
+    directives: [KexAlgorithms]
+    any: 'sntrup761x25519-sha512(@openssh\.com)?'
+    confidence: medium
 - id: config.ssh.hostkey.dsa
   algorithm: DSA
   family: signature

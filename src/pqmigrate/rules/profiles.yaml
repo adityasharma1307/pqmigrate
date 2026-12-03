@@ -71,6 +71,10 @@ ssh-hybrid:
   severity: info
   quantum_status: hybrid
   source_ids: [nist-fips-203, openssh-release-notes]
+ssh-sntrup-hybrid:
+  severity: info
+  quantum_status: hybrid
+  source_ids: [openssh-9.9-sntrup761]
 git-signing:
   lane: forge_later
   severity: low

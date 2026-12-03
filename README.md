@@ -123,7 +123,8 @@ This is rule-based and will miss things. It does not see algorithms chosen at
 runtime, indirect calls, or libraries outside the rule table, and it cannot tell
 what a server actually negotiates. Config detection is line-based: it does not
 follow `Include` directives or know your OpenSSL or OpenSSH defaults, so a server
-with no explicit setting gets no finding. It does not unpack archives, follow
+with no explicit setting gets no finding. It does not yet flag SHA-1 in
+`default_md`, TLS protocol versions, or weak symmetric ciphers. It does not unpack archives, follow
 symlinks, read encrypted keys, or validate certificate trust. It skips `.git`,
 `node_modules` and files over 5 MB. Python files over 256 KiB and other source
 files over 200,000 tokens are skipped and counted.

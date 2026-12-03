@@ -66,7 +66,7 @@ openjdk-jep-527:
   url: https://openjdk.org/jeps/527
   publication_record: https://openjdk.org/projects/jdk/27/
 openssh-release-notes:
-  title: "OpenSSH release notes (10.0 mlkem768x25519-sha256 default; 10.6 ssh-mldsa44-ed25519)"
+  title: "OpenSSH release notes: 10.0 made the hybrid post-quantum algorithm mlkem768x25519-sha256 the default key agreement in ssh(1); 10.6 enabled ssh-mldsa44-ed25519"
   published: "2026-10"
   url: https://www.openssh.com/releasenotes.html
 dilithium-py:
@@ -74,3 +74,7 @@ dilithium-py:
   published: "2026-10-13"
   url: https://pypi.org/project/dilithium-py/
   scope: The page states the package is an educational implementation, not side-channel resistant, and not for cryptographic applications.
+openssh-9.9-sntrup761:
+  title: "OpenSSH 9.9 release notes: the hybrid Streamlined NTRUPrime/X25519 key exchange algorithm is also available under the IANA name sntrup761x25519-sha512"
+  published: "2024-09-19"
+  url: https://www.openssh.com/releasenotes.html
