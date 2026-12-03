@@ -5,9 +5,12 @@ from pathlib import Path
 import click
 
 from pqmigrate.report import render_json, render_text
+from pqmigrate.report.cbom import render_cbom
+from pqmigrate.report.sarif import render_sarif
 from pqmigrate.scan import resolve_root, scan_report
 
 _SEVERITY = ("info", "low", "medium", "high")
+_FORMATS = ("text", "json", "cbom", "sarif")
 
 
 @click.group()
@@ -18,7 +21,13 @@ def cli() -> None:
 
 @cli.command("scan")
 @click.argument("path", type=click.Path(path_type=Path))
-@click.option("--format", "output_format", type=click.Choice(["text", "json"]), default="text")
+@click.option("--format", "output_format", type=click.Choice(_FORMATS), default="text")
+@click.option(
+    "--output",
+    "-o",
+    type=click.Path(dir_okay=False, writable=True, path_type=Path),
+    help="Write the report to this file (UTF-8) instead of standard output.",
+)
 @click.option("--exclude", multiple=True, help="Skip matching relative paths. Can be repeated.")
 @click.option("--fail-on", type=click.Choice(_SEVERITY), help="Exit 1 at or above this severity.")
 @click.option(
@@ -28,6 +37,7 @@ def cli() -> None:
 def scan_command(
     path: Path,
     output_format: str,
+    output: Path | None,
     exclude: tuple[str, ...],
     fail_on: str | None,
     allow_skips: bool,
@@ -42,9 +52,19 @@ def scan_command(
         raise click.ClickException(
             "Could not read the scan path or load the bundled rules."
         ) from None
-    click.echo(
-        render_json(result) if output_format == "json" else render_text(result, verbose=verbose)
-    )
+    if output_format == "text":
+        report = render_text(result, verbose=verbose)
+    else:
+        report = {"json": render_json, "cbom": render_cbom, "sarif": render_sarif}[output_format](
+            result
+        )
+    if output is None:
+        click.echo(report)
+    else:
+        try:
+            output.write_text(report + "\n", encoding="utf-8", errors="replace")
+        except OSError:
+            raise click.ClickException("Could not write the output file.") from None
     if fail_on is not None:
         threshold = _SEVERITY.index(fail_on)
         if any(_SEVERITY.index(item.severity) >= threshold for item in result.findings):

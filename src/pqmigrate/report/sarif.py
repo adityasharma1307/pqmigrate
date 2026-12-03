@@ -1,0 +1,108 @@
+"""SARIF 2.1.0 output for code-scanning tools."""
+
+import json
+
+from pqmigrate.model import Finding
+from pqmigrate.report._common import TOOL_NAME, TOOL_URI, path_uri, tool_version
+from pqmigrate.rules import load_rules
+from pqmigrate.scan.result import ScanResult
+
+_LEVEL = {"high": "error", "medium": "warning", "low": "note", "info": "note"}
+# GitHub code scanning ranks results by this property (0.1 to 10.0).
+_SECURITY_SEVERITY = {"high": "7.5", "medium": "5.0", "low": "3.0"}
+
+
+def _rule(item: Finding) -> dict:
+    sources = load_rules().sources
+    citations = [f"{key}: {sources[key].title} {sources[key].url}" for key in item.source_ids]
+    help_lines = [item.fix] if item.fix else []
+    help_lines.extend(citations)
+    properties: dict = {"tags": ["cryptography", item.family, item.quantum_status]}
+    if item.lane is not None:
+        properties["tags"].append(item.lane)
+    if item.severity in _SECURITY_SEVERITY:
+        properties["security-severity"] = _SECURITY_SEVERITY[item.severity]
+    return {
+        "id": item.rule_id,
+        "shortDescription": {"text": f"{item.algorithm} ({item.family})"},
+        "help": {"text": "\n".join(help_lines) or item.rule_id},
+        "defaultConfiguration": {"level": _LEVEL[item.severity]},
+        "properties": properties,
+    }
+
+
+def _message(item: Finding) -> str:
+    text = f"{item.algorithm} ({item.family}): {item.quantum_status.replace('_', ' ')}."
+    if item.key_size_bits is not None:
+        text += f" Key size {item.key_size_bits} bits."
+    if item.expires_at is not None:
+        text += f" Expires {item.expires_at}."
+    if item.fix:
+        text += " " + item.fix
+    return text
+
+
+def build_sarif(result: ScanResult) -> dict:
+    rules: list[dict] = []
+    index: dict[str, int] = {}
+    results = []
+    for item in result.findings:
+        if item.rule_id not in index:
+            index[item.rule_id] = len(rules)
+            rules.append(_rule(item))
+        properties: dict = {
+            "quantum_status": item.quantum_status,
+            "confidence": item.confidence,
+            "path_kind": item.path_kind,
+            "source_ids": list(item.source_ids),
+        }
+        if item.lane is not None:
+            properties["lane"] = item.lane
+        results.append(
+            {
+                "ruleId": item.rule_id,
+                "ruleIndex": index[item.rule_id],
+                "level": _LEVEL[item.severity],
+                "message": {"text": _message(item)},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {
+                                "uri": path_uri(item.location.path),
+                                "uriBaseId": "%SRCROOT%",
+                            },
+                            # Key and certificate files have no line; point at the file start.
+                            "region": {"startLine": item.location.line or 1},
+                        }
+                    }
+                ],
+                "partialFingerprints": {"pqmigrateFindingId/v1": item.id},
+                "properties": properties,
+            }
+        )
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": TOOL_NAME,
+                        "version": tool_version(),
+                        "informationUri": TOOL_URI,
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+                "properties": {
+                    "scanned_files": result.scanned_files,
+                    "skipped": result.skipped,
+                    "skip_reasons": dict(result.skip_reasons),
+                },
+            }
+        ],
+    }
+
+
+def render_sarif(result: ScanResult) -> str:
+    return json.dumps(build_sarif(result), indent=2)
