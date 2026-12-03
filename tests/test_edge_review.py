@@ -1,5 +1,6 @@
 """Regression tests for the Cut 1 adversarial review (EDGE.md, findings E1 to E7)."""
 
+import json
 import shutil
 import tempfile
 import time
@@ -11,6 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 
 from pqmigrate.cli import cli
+from pqmigrate.report import render_json, render_text
 from pqmigrate.scan import scan_report
 
 _RSA_4096 = None
@@ -108,3 +110,70 @@ class SymlinkRootTests(unittest.TestCase):
                 result = runner.invoke(cli, ["scan", str(self.root / name), "--fail-on", "low"])
                 self.assertEqual(result.exit_code, 1)
                 self.assertIn("Error:", result.output)
+
+
+class SkipVisibilityTests(unittest.TestCase):
+    """E3: skipped files are named and make --fail-on fail unless --allow-skips is given."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        cases = {
+            "long_line.py": RSA_SOURCE + "TEXT = '" + "a" * 8_300 + "'\n",
+            "long_list.py": RSA_SOURCE + "T = [" + ",".join(map(str, range(600))) + "]\n",
+            "py2.py": RSA_SOURCE + 'print "x"\n',
+            "big.py": RSA_SOURCE + ("# filler line\n" * 20_000),
+        }
+        for name, text in cases.items():
+            (self.root / name).write_text(text, encoding="utf-8")
+        self.gaps = {"long_line.py", "long_list.py", "py2.py", "big.py"}
+
+    def test_e3_skipped_paths_are_listed(self):
+        report = scan_report(self.root)
+        self.assertEqual({path for path, _ in report.coverage_gaps}, self.gaps)
+        self.assertEqual(report.findings, [])
+        text = render_text(report)
+        for name in self.gaps:
+            self.assertIn(json.dumps(name), text)
+        listed = json.loads(render_json(report))["skipped_paths"]
+        self.assertEqual({item["path"] for item in listed}, self.gaps)
+
+    def test_e3_text_list_is_capped_and_json_is_complete(self):
+        for index in range(30):
+            (self.root / f"extra{index}.py").write_text(
+                RSA_SOURCE + 'print "x"\n', encoding="utf-8"
+            )
+        report = scan_report(self.root)
+        text = render_text(report)
+        self.assertIn("(+14 more; --format json lists all)", text)
+        self.assertEqual(len(json.loads(render_json(report))["skipped_paths"]), 34)
+
+    def test_e3_fail_on_fails_on_skips_unless_allowed(self):
+        runner = CliRunner()
+        gated = runner.invoke(cli, ["scan", str(self.root), "--fail-on", "high"])
+        self.assertEqual(gated.exit_code, 1)
+        allowed = runner.invoke(cli, ["scan", str(self.root), "--fail-on", "high", "--allow-skips"])
+        self.assertEqual(allowed.exit_code, 0, allowed.output)
+        plain = runner.invoke(cli, ["scan", str(self.root)])
+        self.assertEqual(plain.exit_code, 0)
+
+    def test_e3_policy_skips_do_not_fail_the_gate(self):
+        for name in self.gaps:
+            (self.root / name).unlink()
+        (self.root / ".git").mkdir()
+        (self.root / ".git" / "x.py").write_text(RSA_SOURCE, encoding="utf-8")
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "low"])
+        self.assertEqual(result.exit_code, 0, result.output)
+
+    def test_e3_case_variant_vendor_names_are_scanned(self):
+        for name in self.gaps:
+            (self.root / name).unlink()
+        for directory in ("Node_Modules", ".GIT"):
+            (self.root / directory).mkdir()
+            (self.root / directory / "app.py").write_text(RSA_SOURCE, encoding="utf-8")
+        report = scan_report(self.root)
+        self.assertEqual(
+            sorted(item.location.path for item in report.findings),
+            [".GIT/app.py", "Node_Modules/app.py"],
+        )

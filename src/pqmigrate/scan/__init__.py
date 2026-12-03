@@ -45,18 +45,23 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     hints = source_hints(rules)
     counters: Counter[str] = Counter()
     findings: list[Finding] = []
+    skipped_paths: list[tuple[str, str]] = []
     scanned = 0
 
     def skip(reason: str) -> None:
         counters[reason] += 1
 
+    def skip_path(location: str, reason: str) -> None:
+        skipped_paths.append((location, reason))
+
     root_parts = tuple(part.lower() for part in path.absolute().parts)
-    for location, data in walk(path, exclude=exclude, on_skip=skip):
+    for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
         assets = list(detect_assets(data, location, rules))
         try:
             source = list(detect_source(data, location, rules, hints))
         except SourceSkipped as error:
             skip(str(error))
+            skip_path(location, str(error))
             source = []
         else:
             scanned += 1
@@ -74,7 +79,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
             finding.id,
         ),
     )
-    return ScanResult(findings, scanned, dict(sorted(counters.items())))
+    return ScanResult(findings, scanned, dict(sorted(counters.items())), tuple(skipped_paths))
 
 
 def scan(path: Path) -> list[Finding]:

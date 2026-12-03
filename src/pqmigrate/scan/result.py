@@ -4,6 +4,9 @@ from dataclasses import dataclass
 
 from pqmigrate.model import Finding
 
+# Skips chosen by the user or by fixed policy; they do not count as coverage gaps.
+POLICY_SKIPS = frozenset({"excluded", "ignored_path", "symlink", "not_regular"})
+
 
 class SourceSkipped(Exception):
     """Source analysis stopped for a fixed, reportable reason."""
@@ -14,6 +17,13 @@ class ScanResult:
     findings: list[Finding]
     scanned_files: int
     skip_reasons: dict[str, int]
+    # (relative path, reason) for every skip, in walk order.
+    skipped_paths: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def coverage_gaps(self) -> tuple[tuple[str, str], ...]:
+        """Skips that may hide cryptography, as opposed to deliberate policy skips."""
+        return tuple(item for item in self.skipped_paths if item[1] not in POLICY_SKIPS)
 
     @property
     def skipped(self) -> int:

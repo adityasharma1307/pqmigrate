@@ -9,6 +9,7 @@ from pqmigrate.model import Finding
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
 
+MAX_TEXT_SKIPS = 20
 _REASONS = {
     "changed": "changed during scan",
     "excluded": "excluded",
@@ -39,6 +40,9 @@ def render_json(result: ScanResult) -> str:
                 "skip_reasons": result.skip_reasons,
             },
             "findings": [asdict(item) for item in result.findings],
+            "skipped_paths": [
+                {"path": path, "reason": reason} for path, reason in result.skipped_paths
+            ],
             "sources": {key: asdict(sources[key]) for key in _citations(result.findings)},
         },
         indent=2,
@@ -99,6 +103,15 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
         )
     count = len(result.findings)
     lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
+    gaps = result.coverage_gaps
+    if gaps:
+        lines.extend(("", "Not scanned, so cryptography here is not reported:"))
+        lines.extend(
+            f"{json.dumps(path)}: {_REASONS.get(reason, reason)}"
+            for path, reason in gaps[:MAX_TEXT_SKIPS]
+        )
+        if len(gaps) > MAX_TEXT_SKIPS:
+            lines.append(f"(+{len(gaps) - MAX_TEXT_SKIPS} more; --format json lists all)")
     product = [item for item in result.findings if item.path_kind == "product"]
     checks = [item for item in result.findings if item.path_kind != "product"]
     for title, group in (("Product code", product), ("Tests and fixtures", checks)):

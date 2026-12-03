@@ -4,7 +4,7 @@ import os
 import stat
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -12,6 +12,8 @@ if os.name == "nt":
     from pqmigrate.scan._windows import locked_directory, open_file
 
 MAX_FILE_BYTES = 5_000_000
+# Matched exactly: a "Node_Modules" or ".GIT" directory is not what tools create, so it is
+# scanned rather than silently ignored.
 _SKIP = {".git", "node_modules"}
 _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
 _FILE_FLAGS = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -30,13 +32,19 @@ def _link(info: os.stat_result) -> bool:
 class _WalkPolicy:
     exclude: tuple[tuple[str, ...], ...]
     on_skip: Callable[[str], None] | None
+    on_skip_path: Callable[[str, str], None] | None = None
+    # The entry being visited; every entry passes through rejects() before any skip.
+    current: list[str] = field(default_factory=lambda: ["."])
 
     def skip(self, reason: str) -> None:
         if self.on_skip is not None:
             self.on_skip(reason)
+        if self.on_skip_path is not None:
+            self.on_skip_path(self.current[0], reason)
 
     def rejects(self, path: str, name: str) -> bool:
-        if name.lower() in _SKIP:
+        self.current[0] = path
+        if name in _SKIP:
             self.skip("ignored_path")
             return True
         if self.exclude:
@@ -242,12 +250,20 @@ def _walk_windows(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]
 
 
 def walk(
-    path: Path, *, exclude: tuple[str, ...] = (), on_skip: Callable[[str], None] | None = None
+    path: Path,
+    *,
+    exclude: tuple[str, ...] = (),
+    on_skip: Callable[[str], None] | None = None,
+    on_skip_path: Callable[[str, str], None] | None = None,
 ) -> Iterator[tuple[str, bytes]]:
-    """Yield paths relative to a directory root (or just the supplied file's name)."""
+    """Yield paths relative to a directory root (or just the supplied file's name).
+
+    on_skip receives each skip reason; on_skip_path also receives the relative path
+    ("." for the root itself).
+    """
     patterns = tuple(tuple(glob.removeprefix("./").rstrip("/").split("/")) for glob in exclude)
-    policy = _WalkPolicy(patterns, on_skip)
-    if any(part.lower() in _SKIP for part in path.parts[bool(path.anchor) :]):
+    policy = _WalkPolicy(patterns, on_skip, on_skip_path)
+    if any(part in _SKIP for part in path.parts[bool(path.anchor) :]):
         policy.skip("ignored_path")
         return
     if os.name == "nt":

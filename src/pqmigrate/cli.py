@@ -21,9 +21,17 @@ def cli() -> None:
 @click.option("--format", "output_format", type=click.Choice(["text", "json"]), default="text")
 @click.option("--exclude", multiple=True, help="Skip matching relative paths. Can be repeated.")
 @click.option("--fail-on", type=click.Choice(_SEVERITY), help="Exit 1 at or above this severity.")
+@click.option(
+    "--allow-skips", is_flag=True, help="Do not fail --fail-on because files were skipped."
+)
 @click.option("--verbose", is_flag=True, help="Show every SHA-256 finding in the text report.")
 def scan_command(
-    path: Path, output_format: str, exclude: tuple[str, ...], fail_on: str | None, verbose: bool
+    path: Path,
+    output_format: str,
+    exclude: tuple[str, ...],
+    fail_on: str | None,
+    allow_skips: bool,
+    verbose: bool,
 ) -> None:
     """Scan PATH without executing its contents."""
     try:
@@ -40,6 +48,13 @@ def scan_command(
     if fail_on is not None:
         threshold = _SEVERITY.index(fail_on)
         if any(_SEVERITY.index(item.severity) >= threshold for item in result.findings):
+            raise click.exceptions.Exit(1)
+        if result.coverage_gaps and not allow_skips:
+            click.echo(
+                f"{len(result.coverage_gaps)} files could not be scanned; failing because "
+                "--fail-on is set. Pass --allow-skips to accept them.",
+                err=True,
+            )
             raise click.exceptions.Exit(1)
 
 
