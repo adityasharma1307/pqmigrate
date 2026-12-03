@@ -48,7 +48,41 @@ jobs:
         env:
           OUTCOME: ${{ steps.threshold.outcome }}
           EXIT_CODE: ${{ steps.threshold.outputs.exit-code }}
-        run: test "$OUTCOME" = failure && test "$EXIT_CODE" = 1
+          REASON: ${{ steps.threshold.outputs.fail-reason }}
+        run: test "$OUTCOME" = failure && test "$EXIT_CODE" = 1 && test "$REASON" = findings
+
+  skipped-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make a tree whose only problem is a file over the size limit
+        run: |
+          mkdir -p "$RUNNER_TEMP/big"
+          head -c 6000000 /dev/zero | tr '\0' 'a' > "$RUNNER_TEMP/big/huge.txt"
+      - name: Scan with fail-on and without allow-skips
+        id: strict
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/big
+          fail-on: high
+          sarif-file: strict.sarif
+          upload-sarif: "false"
+      - name: The failure must be blamed on skipped files
+        env:
+          OUTCOME: ${{ steps.strict.outcome }}
+          REASON: ${{ steps.strict.outputs.fail-reason }}
+        run: test "$OUTCOME" = failure && test "$REASON" = skipped-files
+      - name: Scan the same tree with allow-skips
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/big
+          fail-on: high
+          allow-skips: "true"
+          sarif-file: lenient.sarif
+          upload-sarif: "false"
 
   import-shadow:
     runs-on: ubuntu-latest

@@ -33,8 +33,11 @@ outputs:
     description: Path of the SARIF report, as given in the input.
     value: ${{ inputs.sarif-file }}
   exit-code:
-    description: 0 when no finding met fail-on, 1 when one did.
+    description: 0 when fail-on did not trip, 1 when it did (see fail-reason).
     value: ${{ steps.scan.outputs.exit-code }}
+  fail-reason:
+    description: When exit-code is 1, either "findings" (a finding met fail-on) or "skipped-files" (no finding did, but some files could not be scanned). Empty otherwise.
+    value: ${{ steps.scan.outputs.fail-reason }}
 runs:
   using: composite
   steps:
@@ -80,10 +83,23 @@ runs:
         args=(scan "$SCAN_PATH" --format sarif --output "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
         if [ "$ALLOW_SKIPS" = "true" ]; then args+=(--allow-skips); fi
+        errfile="$RUNNER_TEMP/pqmigrate-scan-stderr.txt"
         set +e
-        "$PQMIGRATE" "${args[@]}"
+        "$PQMIGRATE" "${args[@]}" 2> "$errfile"
         code=$?
         set -e
+        cat "$errfile" >&2
+        # pqmigrate checks findings first and only then reports unscanned files,
+        # with a message that starts "N files could not be scanned".
+        reason=""
+        if [ "$code" -eq 1 ]; then
+          if grep -Eq '^[0-9]+ files could not be scanned' "$errfile"; then
+            reason="skipped-files"
+          else
+            reason="findings"
+          fi
+        fi
+        echo "fail-reason=$reason" >> "$GITHUB_OUTPUT"
         # Exit 1 means "threshold met" only when the report was written.
         if [ "$code" -gt 1 ] || { [ "$code" -eq 1 ] && [ ! -s "$SARIF_FILE" ]; }; then
           exit "$code"
@@ -100,7 +116,11 @@ runs:
       shell: bash
       env:
         FAIL_ON: ${{ inputs.fail-on }}
-        ALLOW_SKIPS: ${{ inputs.allow-skips }}
+        REASON: ${{ steps.scan.outputs.fail-reason }}
       run: |
-        echo "::error::pqmigrate found findings at or above severity $FAIL_ON."
+        if [ "$REASON" = "skipped-files" ]; then
+          echo "::error::No finding reached severity $FAIL_ON, but some files could not be scanned. See the scan log for the count and reasons, or set allow-skips to true to accept them."
+        else
+          echo "::error::pqmigrate found findings at or above severity $FAIL_ON."
+        fi
         exit 1

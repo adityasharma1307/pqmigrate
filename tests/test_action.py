@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,50 @@ class ActionDefinitionTests(unittest.TestCase):
         self.assertIn("SCAN_PATH=", text)
         self.assertIn("allow-skips", text)
         self.assertIn("--allow-skips", text)
+
+    def test_apply_fail_on_names_the_reason(self):
+        text = (ROOT / "action.yml").read_text(encoding="utf-8")
+        self.assertIn("fail-reason", text)
+        self.assertIn('"$REASON" = "skipped-files"', text)
+        self.assertIn("could not be scanned", text)
+        self.assertIn("found findings at or above severity", text)
+
+
+class FailReasonContractTests(unittest.TestCase):
+    """The Action tells findings from skipped files by the CLI's stderr message."""
+
+    def pattern(self):
+        text = (ROOT / "action.yml").read_text(encoding="utf-8")
+        match = re.search(r"grep -Eq '([^']+)' \"\$errfile\"", text)
+        self.assertIsNotNone(match)
+        return re.compile(match.group(1), re.MULTILINE)
+
+    def run_scan(self, root, *extra, level="high"):
+        return subprocess.run(
+            [str(SCRIPT), "scan", str(root), "--fail-on", level, *extra],
+            capture_output=True,
+            text=True,
+            cwd=root.parent,
+        )
+
+    def test_skipped_files_only_matches_the_pattern(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "huge.txt").write_bytes(b"a" * 5_000_001)
+            completed = self.run_scan(root)
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            self.assertRegex(completed.stderr, self.pattern())
+            allowed = self.run_scan(root, "--allow-skips")
+            self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_a_finding_at_the_threshold_does_not_match_the_pattern(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "app.py").write_text(PYTHON_RSA, encoding="utf-8")
+            (root / "huge.txt").write_bytes(b"a" * 5_000_001)
+            completed = self.run_scan(root, level="info")
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            self.assertNotRegex(completed.stderr, self.pattern())
 
 
 class ConsoleScriptIsolationTests(unittest.TestCase):
