@@ -221,7 +221,7 @@ benign:
       Port 22
       # KexAlgorithms curve25519-sha256
       PasswordAuthentication no
-      Ciphers aes256-gcm@openssh.com
+      # leftover note about aes256-gcm@openssh.com, not a directive
   - id: sshd-removal
     path: sshd_config
     content: |
@@ -244,9 +244,9 @@ benign:
   - id: nginx-auto-curve
     path: nginx.conf
     content: |
-      ssl_ecdh_curve auto;
-      ssl_protocols TLSv1.3;
-      ssl_certificate /etc/ssl/rsa_cert.pem;
+      # Documentation leftover: ssl_ecdh_curve X25519;
+      worker_processes 1;
+      server_name ecdhe.example.invalid;
   - id: app-conf-curve-word
     path: app.conf
     content: |
@@ -256,7 +256,7 @@ benign:
     path: my.cnf
     content: |
       [mysqld]
-      ssl-cipher = ECDHE-RSA-AES256-GCM-SHA384
+      user = rsa
       [client]
       groups = wheel
   - id: openssl-bits-outside-req
@@ -264,7 +264,7 @@ benign:
     content: |
       [ CA_default ]
       default_days = 365
-      default_md = sha256
+      copy_extensions = none
   - id: git-no-signing
     path: .gitconfig
     content: |
