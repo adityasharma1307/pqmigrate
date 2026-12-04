@@ -157,6 +157,7 @@ def _rust_findings(
     tokens: list[Token], path: str, matches: dict[str, list[Match]]
 ) -> Iterator[Finding]:
     names, shadowed, in_use, globs = rust_bindings(tokens)
+    through_glob = _rust_glob_index(globs, matches)
     count = len(tokens)
     for index, token in enumerate(tokens):
         if token.kind != "name" or index in in_use:
@@ -197,20 +198,19 @@ def _rust_findings(
             parts.append(tokens[end + 1].text)
             end += 2
         root = parts[0]
-        candidates = ["::".join(parts)]
+        symbol: str | None = "::".join(parts)
         if absolute:
             pass
         elif root in names:
             target = names[root]
             if target is None:
                 continue
-            candidates = ["::".join(target.split("::") + parts[1:])]
+            symbol = "::".join(target.split("::") + parts[1:])
         elif root in shadowed:
             continue
-        else:
-            candidates += [f"{glob}::{candidates[0]}" for glob in globs]
-        symbol = next((item for item in candidates if item in matches), None)
-        if symbol is None:
+        elif symbol not in matches:
+            symbol = through_glob.get(symbol)
+        if symbol is None or symbol not in matches:
             continue
         if end + 1 < count and tokens[end].text == "::" and tokens[end + 1].text == "<":
             end = _skip_generics(tokens, end + 1)
@@ -220,6 +220,27 @@ def _rust_findings(
                 yield match.rule.finding(
                     path, token.line, token.position, "source", confidence="medium"
                 )
+
+
+def _rust_glob_index(globs: tuple[str, ...], matches: dict[str, list[Match]]) -> dict[str, str]:
+    """Map each name a glob import brings in (`use rsa::*;` then `Rsa::new`) to the rule
+    symbol it reaches. Built once per file from the rule symbols, so a file with many
+    globs and many calls costs globs + calls rather than globs * calls. The earliest
+    glob wins, as when the globs were tried in order."""
+    if not globs:
+        return {}
+    order = {glob: rank for rank, glob in enumerate(globs)}
+    best: dict[str, tuple[int, str]] = {}
+    for symbol in matches:
+        parts = symbol.split("::")
+        for cut in range(1, len(parts)):
+            rank = order.get("::".join(parts[:cut]))
+            if rank is None:
+                continue
+            suffix = "::".join(parts[cut:])
+            if suffix not in best or rank < best[suffix][0]:
+                best[suffix] = (rank, symbol)
+    return {suffix: symbol for suffix, (_, symbol) in best.items()}
 
 
 def _skip_generics(tokens: list[Token], index: int) -> int:
