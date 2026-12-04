@@ -38,7 +38,7 @@ jobs:
         run: ruff format --diff .
       - name: Test offline
         if: ${{ !cancelled() }}
-        run: python -m pytest -q -s
+        run: python -m pytest -v -s -rs
       - name: Smoke-test the installed command
         run: pqmigrate scan src --format json
 
