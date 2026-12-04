@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict
 
+from pqmigrate.ingest import MAX_INGESTED_FINDINGS
 from pqmigrate.model import Finding
 from pqmigrate.report._common import safe_text
 from pqmigrate.rules import load_rules
@@ -63,6 +64,12 @@ def render_json(result: ScanResult) -> str:
                 "scanned_files": result.scanned_files,
                 "skipped": result.skipped,
                 "skip_reasons": result.skip_reasons,
+                # Present only when the ingest cap dropped findings.
+                **(
+                    {"ingested_not_shown": result.ingest_not_shown}
+                    if result.ingest_not_shown
+                    else {}
+                ),
             },
             "findings": [asdict(item) for item in result.findings],
             "skipped_paths": [
@@ -117,6 +124,13 @@ def _group_lines(findings: Sequence[Finding], verbose: bool) -> list[str]:
     return lines
 
 
+def not_shown_line(count: int) -> str:
+    return (
+        f"{count:,} more ingested CBOM findings not shown "
+        f"(only the first {MAX_INGESTED_FINDINGS:,} are kept)."
+    )
+
+
 def coverage_gap_lines(gaps: Sequence[tuple[str, str]]) -> list[str]:
     """Capped text listing of files that were not scanned, shared by scan and plan."""
     if not gaps:
@@ -139,6 +153,8 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
         )
     count = len(result.findings)
     lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
+    if result.ingest_not_shown:
+        lines.append(not_shown_line(result.ingest_not_shown))
     lines.extend(coverage_gap_lines(result.coverage_gaps))
     product = [item for item in result.findings if item.path_kind == "product"]
     checks = [item for item in result.findings if item.path_kind != "product"]

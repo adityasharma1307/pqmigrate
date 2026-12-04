@@ -91,7 +91,7 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(
             summary(findings),
             [
-                ("ok.go", None, "ECDSA", "signature", "broken_by_shor"),
+                # The two ok.go occurrences (bad line values) are the same place, so one finding.
                 ("ok.go", None, "ECDSA", "signature", "broken_by_shor"),
                 (
                     "tolerant-1.6.json#RSA\x1b[31m-terminal-escape",
@@ -125,7 +125,7 @@ class IngestTests(unittest.TestCase):
 
     def test_size_depth_and_component_caps(self):
         big = self.write("big.json", b" " * (MAX_CBOM_BYTES + 1))
-        with self.assertRaisesRegex(ValueError, "20 MB"):
+        with self.assertRaisesRegex(ValueError, "8 MB"):
             ingest_cbom(big)
         deep = self.write(
             "deep.json", '{"bomFormat": "CycloneDX", "x": ' + "[" * 200_000 + "]" * 200_000 + "}"

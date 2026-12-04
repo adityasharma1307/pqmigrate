@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import NameOID
 
 from pqmigrate.cli import cli
+from pqmigrate.ingest import MAX_CBOM_BYTES, MAX_INGESTED_FINDINGS, read_cbom
 from pqmigrate.report import render_json, render_text
 from pqmigrate.scan import scan_report
 
@@ -202,3 +203,73 @@ class OutputTests(TemporaryRoot):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(json.loads(target.read_text())["version"], "2.1.0")
         self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["pqmigrate.sarif"])
+
+
+def cbom(components) -> str:
+    return json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6", "components": components})
+
+
+class IngestLimitTests(TemporaryRoot):
+    """E12: repeated occurrences collapse, and ingested findings are capped with a note."""
+
+    def test_explosion_shaped_cbom_collapses_repeated_occurrences(self):
+        # The shape of Edge's explode.json (protocol components with ten cipher suites and
+        # 1,000 identical occurrences each), scaled down so the file stays small.
+        suites = [
+            {"name": name}
+            for name in (
+                "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+                "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384",
+                "TLS_RSA_WITH_AES_128_CBC_SHA",
+                "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+                "TLS_AES_128_GCM_SHA256",
+            )
+        ]
+        component = {
+            "name": "tls",
+            "cryptoProperties": {
+                "assetType": "protocol",
+                "protocolProperties": {"cipherSuites": suites},
+            },
+            "evidence": {"occurrences": [{"location": "a"}] * 1000},
+        }
+        path = self.write("explode.json", cbom([component] * 300))
+        imported = read_cbom(path)
+        places = [(item.rule_id, item.location) for item in imported.findings]
+        self.assertEqual(len(places), len(set(places)))
+        self.assertLess(len(places), 10)
+        self.assertEqual(imported.not_shown, 0)
+
+    def test_findings_beyond_the_cap_are_counted_and_reported(self):
+        components = [
+            {
+                "name": "RSA",
+                "cryptoProperties": {"assetType": "algorithm"},
+                "evidence": {
+                    "occurrences": [
+                        {"location": f"f{index}.py", "line": line} for line in range(1, 1001)
+                    ]
+                },
+            }
+            for index in range(11)
+        ]
+        path = self.write("many.json", cbom(components))
+        imported = read_cbom(path)
+        self.assertEqual(len(imported.findings), MAX_INGESTED_FINDINGS)
+        self.assertEqual(imported.not_shown, 11_000 - MAX_INGESTED_FINDINGS)
+        empty = self.root / "empty"
+        empty.mkdir()
+        runner = CliRunner()
+        text = runner.invoke(cli, ["scan", str(empty), "--ingest", str(path)])
+        self.assertIn("1,000 more ingested CBOM findings not shown", text.output)
+        data = runner.invoke(cli, ["scan", str(empty), "--ingest", str(path), "--format", "json"])
+        self.assertEqual(json.loads(data.output)["summary"]["ingested_not_shown"], 1000)
+        plan = runner.invoke(cli, ["plan", str(path), "--format", "json"])
+        self.assertEqual(json.loads(plan.output)["ingested_not_shown"], 1000)
+        self.assertIn("1,000 more", runner.invoke(cli, ["plan", str(path)]).output)
+
+    def test_file_size_cap(self):
+        path = self.write("big.json", b" " * (MAX_CBOM_BYTES + 1))
+        with self.assertRaisesRegex(ValueError, "larger than 8 MB"):
+            read_cbom(path)
+        self.assertLessEqual(MAX_CBOM_BYTES, 8 * 1024 * 1024)

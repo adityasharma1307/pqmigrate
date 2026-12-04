@@ -29,9 +29,12 @@ from pqmigrate.model import (
 )
 from pqmigrate.rules import Profile, load_data, load_rules
 
-MAX_CBOM_BYTES = 20 * 1024 * 1024
+# Measured worst case at this size (8 MB of empty JSON objects): about 2.2 s and 410 MB.
+MAX_CBOM_BYTES = 8 * 1024 * 1024
 MAX_COMPONENTS = 100_000
 MAX_OCCURRENCES = 1_000
+# Findings kept from one CBOM; the rest are counted and reported as "N more not shown".
+MAX_INGESTED_FINDINGS = 10_000
 MAX_NESTING = 32
 MAX_NAME_LENGTH = 256
 MAX_PATH_LENGTH = 1_024
@@ -128,10 +131,10 @@ def _encoding(data: bytes) -> str:
 def _read(path: Path) -> dict:
     with open(path, "rb") as handle:
         if os.fstat(handle.fileno()).st_size > MAX_CBOM_BYTES:
-            raise ValueError("CBOM file is larger than 20 MB")
+            raise ValueError("CBOM file is larger than 8 MB")
         data = handle.read(MAX_CBOM_BYTES + 1)
     if len(data) > MAX_CBOM_BYTES:
-        raise ValueError("CBOM file is larger than 20 MB")
+        raise ValueError("CBOM file is larger than 8 MB")
     try:
         document = json.loads(data.decode(_encoding(data)))
     except (UnicodeError, ValueError, RecursionError):
@@ -192,7 +195,8 @@ def _occurrences(component: dict, fallback: str) -> list[tuple[str, int | None]]
             continue
         line = item.get("line")
         found.append((location, line if type(line) is int and line > 0 else None))
-    return found or [(fallback, None)]
+    # Repeated identical occurrences collapse into one place.
+    return list(dict.fromkeys(found)) or [(fallback, None)]
 
 
 def _key_size(name: str, properties: dict) -> int | None:
@@ -319,8 +323,24 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
     )
 
 
+@dataclass(frozen=True)
+class IngestResult:
+    findings: list[Finding]
+    # Distinct findings beyond MAX_INGESTED_FINDINGS that were dropped.
+    not_shown: int = 0
+
+
 def ingest_cbom(path: Path | str) -> list[Finding]:
     """Return findings for the cryptographic assets listed in a CycloneDX CBOM."""
+    return read_cbom(path).findings
+
+
+def read_cbom(path: Path | str) -> IngestResult:
+    """Like ingest_cbom, and also count the findings dropped by the MAX_INGESTED_FINDINGS cap.
+
+    Identical findings (same rule and place) from repeated components or occurrences are
+    kept once.
+    """
     path = Path(path)
     document = _read(path)
     algorithms, suites = _mappings()
@@ -342,6 +362,19 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
         return _text((linked or target).get("name")) or text
 
     findings: list[Finding] = []
+    kept: set[tuple[object, ...]] = set()
+    not_shown = 0
+
+    def keep(key: tuple[object, ...]) -> bool:
+        nonlocal not_shown
+        if key in kept:
+            return False
+        kept.add(key)
+        if len(findings) >= MAX_INGESTED_FINDINGS:
+            not_shown += 1
+            return False
+        return True
+
     label = path.name[:MAX_PATH_LENGTH]
     for component in components:
         crypto = _crypto(component)
@@ -350,7 +383,8 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
         fallback = f"{label}#{_text(component.get('bom-ref')) or name or 'component'}"
         places = _occurrences(component, fallback[:MAX_PATH_LENGTH])
         if (own := _own_finding(component, places)) is not None:
-            findings.append(own)
+            if keep(("own", own.id, own.rule_id, own.algorithm, own.location)):
+                findings.append(own)
             continue
         new: list[tuple[str, str, Family, Profile, dict]] = []
         if asset_type == "algorithm":
@@ -424,10 +458,11 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
                     )
         for rule_id, algorithm, family, profile, extra in new:
             for place in places:
-                findings.append(
-                    _finding(rule_id, algorithm, family, profile, place, len(findings), **extra)
-                )
+                if keep((rule_id, algorithm, place, tuple(sorted(extra.items())))):
+                    findings.append(
+                        _finding(rule_id, algorithm, family, profile, place, len(findings), **extra)
+                    )
     findings.sort(
         key=lambda item: (item.location.path, item.location.line or 0, item.rule_id, item.id)
     )
-    return findings
+    return IngestResult(findings, not_shown)

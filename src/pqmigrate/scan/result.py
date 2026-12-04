@@ -21,6 +21,8 @@ class ScanResult:
     skip_reasons: dict[str, int]
     # (relative path, reason) for every skip, in walk order.
     skipped_paths: tuple[tuple[str, str], ...] = ()
+    # Ingested CBOM findings dropped by the ingest cap (pqmigrate.ingest.MAX_INGESTED_FINDINGS).
+    ingest_not_shown: int = 0
 
     @property
     def coverage_gaps(self) -> tuple[tuple[str, str], ...]:
