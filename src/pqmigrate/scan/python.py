@@ -50,6 +50,24 @@ class PythonCall(NamedTuple):
 
 
 _IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError"})
+# Node types _record_binding acts on; every other node is only walked.
+_BINDING_NODES = frozenset(
+    {
+        ast.Import,
+        ast.ImportFrom,
+        ast.Name,
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.ClassDef,
+        ast.ExceptHandler,
+        ast.MatchAs,
+        ast.MatchStar,
+        ast.MatchMapping,
+        ast.Global,
+        ast.Nonlocal,
+    }
+)
+_SCOPE_NODES = frozenset(_SCOPES)
 
 
 def _import_fallbacks(tree: ast.AST) -> set[int]:
@@ -183,15 +201,33 @@ def _calls(source: str) -> Iterator[PythonCall]:
         tree = ast.parse(source)
 
     indirect = analyse(tree)
-    ignored = _import_fallbacks(tree)
+    # The fallback search walks the whole tree, so only run it when it can match.
+    ignored = (
+        _import_fallbacks(tree)
+        if "ImportError" in source or "ModuleNotFoundError" in source
+        else set()
+    )
     pending: list[tuple[ast.AST, _Scope]] = [(tree, _Scope())]
     visited_calls: list[tuple[ast.Call, _Scope]] = []
+    stores = indirect.stores
     while pending:
         node, scope = pending.pop()
-        _record_binding(node, scope, indirect.stores, ignored)
-        if isinstance(node, ast.Call):
-            visited_calls.append((node, scope))
-        pending.extend(_scoped_children(node, scope))
+        kind = type(node)
+        if kind in _BINDING_NODES:
+            _record_binding(node, scope, stores, ignored)
+        elif kind is ast.Call:
+            visited_calls.append((node, scope))  # type: ignore[arg-type]
+        if kind in _SCOPE_NODES:
+            pending.extend(_scoped_children(node, scope))
+            continue
+        # Same children, in the same order, as ast.iter_child_nodes; contexts (Load,
+        # Store, Del) carry nothing and are not visited.
+        for name in node._fields:
+            value = getattr(node, name, None)
+            if type(value) is list:
+                pending.extend((child, scope) for child in value if isinstance(child, ast.AST))
+            elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
+                pending.append((value, scope))
     for node, scope in visited_calls:
         if (symbol := _symbol(node.func, scope)) is not None:
             argument = node.args[0] if node.args else None
