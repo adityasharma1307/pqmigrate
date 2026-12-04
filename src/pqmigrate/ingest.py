@@ -318,7 +318,7 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
     # Path kind, like severity, is derived (from the location) rather than trusted, so a
     # forged "test" cannot lower a finding to info. A finding the scan placed in tests only
     # because the scan root itself was a tests directory comes back as product.
-    from pqmigrate.scan import path_kind_of
+    from pqmigrate.scan import path_kind_of, severity_in_tests
 
     kind = path_kind_of(places[0][0])
     size = values.get("key_size_bits", "")
@@ -336,7 +336,7 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
         algorithm=algorithm,
         family=rule.family,
         lane=profile.lane,
-        severity=profile.severity if kind == "product" else "info",
+        severity=severity_in_tests(kind, values["evidence_kind"], profile.severity),
         quantum_status=profile.quantum_status,
         location=Location(path, line),
         confidence=values["confidence"],  # type: ignore[arg-type]

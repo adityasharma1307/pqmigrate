@@ -39,10 +39,30 @@ def path_kind_of(relative: str) -> PathKind:
     return _path_kind(tuple(relative.lower().split("/")))
 
 
+# Static key or certificate material: a PEM/DER/OpenSSH key or an X.509 certificate,
+# including a PEM block or key literal embedded in a source file. API calls are not this.
+_TEST_KEY_EVIDENCE = frozenset({"pem_key", "der_key", "openssh_key", "x509_certificate"})
+
+
+def severity_in_tests(kind: PathKind, evidence_kind: str, severity: str) -> str:
+    """Lower only static key or certificate material under a test or fixture path.
+
+    Ordinary API calls keep their bundled severity, so --fail-on still trips on real
+    use in tests. Path kind is decided by the caller from the location, never from a
+    value in an ingested file.
+    """
+    if kind != "product" and evidence_kind in _TEST_KEY_EVIDENCE:
+        return "info"
+    return severity
+
+
 def in_tests(item: Finding, kind: PathKind) -> Finding:
-    """A finding in tests or fixtures is info: fixed test keys and test calls show what the
-    tests exercise, not what ships. Its algorithm, quantum status and lane are unchanged."""
-    return replace(item, path_kind=kind, severity="info")
+    """Mark a finding as test or fixture. Only static key or certificate material is
+    lowered to info; API calls keep their severity. Algorithm, quantum status and lane
+    are unchanged."""
+    return replace(
+        item, path_kind=kind, severity=severity_in_tests(kind, item.evidence_kind, item.severity)
+    )
 
 
 def resolve_root(path: Path) -> Path:

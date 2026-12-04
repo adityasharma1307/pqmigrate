@@ -537,19 +537,31 @@ X25519_FIXED = (
 )
 
 
+def pem_private_key() -> bytes:
+    return ed25519.Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+
+
 class TestPathSeverityTests(TemporaryRoot):
-    """Polish P2: findings in tests and fixtures (such as fixed test keys) are info."""
+    """Polish P2 (narrowed): only static key or certificate material under tests or
+    fixtures is info. Ordinary API calls keep their bundled severity."""
 
     def test_fixed_test_key_is_info_and_product_use_keeps_its_severity(self):
-        self.write("tests/test_kex.py", X25519_FIXED)
+        # Narrowed: only a key file under tests/ is info; an API call in product stays high.
+        self.write("tests/test_key.pem", pem_private_key())
         self.write("app/kex.py", X25519_FIXED)
         found = {item.location.path: item for item in scan_report(self.root).findings}
-        self.assertEqual(found["tests/test_kex.py"].severity, "info")
-        self.assertEqual(found["tests/test_kex.py"].quantum_status, "broken_by_shor")
+        self.assertEqual(found["tests/test_key.pem"].severity, "info")
+        self.assertEqual(found["tests/test_key.pem"].path_kind, "test")
+        self.assertEqual(found["tests/test_key.pem"].quantum_status, "broken_by_shor")
         self.assertEqual(found["app/kex.py"].severity, "high")
 
     def test_tests_only_do_not_trip_fail_on_high(self):
-        self.write("tests/test_kex.py", X25519_FIXED)
+        # Narrowed: a PEM key under tests/ is info, so it does not trip --fail-on high.
+        self.write("tests/test_key.pem", pem_private_key())
         result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "high"])
         self.assertEqual(result.exit_code, 0, result.output)
 
@@ -558,7 +570,62 @@ class TestPathSeverityTests(TemporaryRoot):
         path = self.write("forged.json", cbom([component]))
         (finding,) = read_cbom(path).findings
         self.assertEqual((finding.path_kind, finding.severity), ("product", "high"))
+        # An API-call finding under tests/ keeps its bundled severity; a forged "test"
+        # path_kind cannot lower it, and a real tests/ location cannot either.
         component["evidence"]["occurrences"][0]["location"] = "tests/test_app.py"
         path = self.write("tests.json", cbom([component]))
         (finding,) = read_cbom(path).findings
-        self.assertEqual((finding.path_kind, finding.severity), ("test", "info"))
+        self.assertEqual((finding.path_kind, finding.severity), ("test", "high"))
+
+    def test_api_call_under_tests_keeps_severity_and_trips_fail_on_high(self):
+        self.write("tests/test_kex.py", X25519_FIXED)
+        (finding,) = scan_report(self.root).findings
+        self.assertEqual(finding.severity, "high")
+        self.assertEqual(finding.path_kind, "test")
+        self.assertEqual(finding.evidence_kind, "source")
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "high"])
+        self.assertEqual(result.exit_code, 1, result.output)
+
+    def test_pem_key_file_under_tests_is_info(self):
+        self.write("tests/fixtures/server.key", pem_private_key())
+        (finding,) = scan_report(self.root).findings
+        self.assertEqual(finding.severity, "info")
+        self.assertEqual(finding.path_kind, "fixture")
+        self.assertEqual(finding.evidence_kind, "pem_key")
+
+    def test_embedded_key_literal_in_a_test_file_is_info(self):
+        pem = pem_private_key().decode()
+        self.write("tests/test_keys.py", f"KEY = {pem!r}\n")
+        found = [
+            item for item in scan_report(self.root).findings if item.evidence_kind == "pem_key"
+        ]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].severity, "info")
+        self.assertEqual(found[0].path_kind, "test")
+        self.assertEqual(found[0].location.path, "tests/test_keys.py")
+
+    def test_forged_ingest_cannot_lower_an_api_call_finding(self):
+        component = own_component(
+            "source.x25519",
+            path_kind="test",
+            severity="info",
+            family="kex",
+            evidence_kind="source",
+        )
+        component["name"] = "X25519"
+        component["evidence"]["occurrences"][0]["location"] = "tests/test_kex.py"
+        path = self.write("forged.json", cbom([component]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual(finding.path_kind, "test")
+        self.assertEqual(finding.evidence_kind, "source")
+        self.assertEqual(finding.severity, "high")
+        # A static key under the same tests/ path is still lowered.
+        key = own_component("asset.ed25519.key", evidence_kind="pem_key", family="key")
+        key["name"] = "Ed25519"
+        key["evidence"]["occurrences"][0]["location"] = "tests/test_key.pem"
+        path = self.write("key.json", cbom([key]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual(
+            (finding.path_kind, finding.severity, finding.evidence_kind),
+            ("test", "info", "pem_key"),
+        )
