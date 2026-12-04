@@ -6,6 +6,7 @@ from pathlib import Path
 import click
 
 from pqmigrate.ingest import ingest_cbom
+from pqmigrate.output import UnsafeOutput, write_report
 from pqmigrate.report import render_json, render_text
 from pqmigrate.report.cbom import render_cbom
 from pqmigrate.report.html import render_html
@@ -93,7 +94,11 @@ def scan_command(
         click.echo(report)
     else:
         try:
-            output.write_text(report + "\n", encoding="utf-8", errors="replace")
+            write_report(output, report + "\n")
+        except UnsafeOutput as error:
+            raise click.ClickException(
+                f"Refusing to write the report: the --output path {error}."
+            ) from None
         except OSError:
             raise click.ClickException("Could not write the output file.") from None
     if fail_on is not None:

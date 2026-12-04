@@ -149,3 +149,56 @@ class AnalysisErrorTests(TemporaryRoot):
             "analysis_error:InvalidVersion", {reason for _, reason in report.coverage_gaps}
         )
         json.loads(render_json(report))
+
+
+class OutputTests(TemporaryRoot):
+    """E11: --output never writes through a link planted at the output path."""
+
+    def scan_to(self, target):
+        self.write("repo/app.py", "import hashlib\nhashlib.sha256(b'')\n")
+        return CliRunner().invoke(
+            cli,
+            ["scan", str(self.root / "repo"), "--format", "sarif", "--output", str(target)],
+        )
+
+    @unittest.skipUnless(hasattr(__import__("os"), "symlink"), "needs symlinks")
+    def test_symlinked_sarif_is_refused_and_the_target_is_untouched(self):
+        victim = self.write("outside/victim.txt", "keep me\n")
+        link = self.root / "repo" / "pqmigrate.sarif"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            link.symlink_to(Path("..") / "outside" / "victim.txt")
+        except OSError:
+            self.skipTest("symlinks are not available")
+        result = self.scan_to(link)
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("is a symbolic link", result.output)
+        self.assertEqual(victim.read_text(), "keep me\n")
+        self.assertTrue(link.is_symlink())
+
+    @unittest.skipUnless(hasattr(__import__("os"), "symlink"), "needs symlinks")
+    def test_dangling_symlink_is_refused(self):
+        link = self.root / "repo" / "pqmigrate.sarif"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        (self.root / "outside").mkdir()
+        try:
+            link.symlink_to(self.root / "outside" / "new.txt")
+        except OSError:
+            self.skipTest("symlinks are not available")
+        result = self.scan_to(link)
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertFalse((self.root / "outside" / "new.txt").exists())
+
+    def test_directory_target_is_refused(self):
+        target = self.root / "repo" / "out.sarif"
+        target.mkdir(parents=True)
+        result = self.scan_to(target)
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertTrue(target.is_dir())
+
+    def test_regular_file_is_replaced_and_no_temporary_file_is_left(self):
+        target = self.write("out/pqmigrate.sarif", "old\n")
+        result = self.scan_to(target)
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(json.loads(target.read_text())["version"], "2.1.0")
+        self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["pqmigrate.sarif"])
