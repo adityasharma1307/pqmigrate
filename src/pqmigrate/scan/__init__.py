@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pqmigrate.model import Finding, PathKind
 from pqmigrate.rules import load_rules
-from pqmigrate.scan.assets import detect_assets
+from pqmigrate.scan.assets import PartlyUnreadable, detect_assets
 from pqmigrate.scan.config import detect_config
 from pqmigrate.scan.refine import refine_source
 from pqmigrate.scan.result import ANALYSIS_ERROR, ARCHIVE_SUFFIXES, ScanResult, SourceSkipped
@@ -100,6 +100,10 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         for detector in (detect_assets, detect_signatures, detect_config):
             try:
                 assets.extend(detector(data, location, rules))
+            except PartlyUnreadable as error:
+                # A bundle with one bad certificate keeps the others and is still a gap.
+                assets.extend(error.findings)
+                failure = failure or error
             except Exception as error:  # noqa: BLE001 - one bad file must not end the scan
                 failure = failure or error
         try:
@@ -117,7 +121,8 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         if failure is not None:
             # Only the exception class is kept: its message can quote file content.
             skip(ANALYSIS_ERROR)
-            skip_path(location, f"{ANALYSIS_ERROR}:{type(failure).__name__}")
+            name = getattr(failure, "error_name", type(failure).__name__)
+            skip_path(location, f"{ANALYSIS_ERROR}:{name}")
         if assets or source:
             # Path kind comes from the path below the scan root only: a checkout under
             # /tmp/tests/ or a repository named spec is not test code.

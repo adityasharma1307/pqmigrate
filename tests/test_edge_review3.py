@@ -1,5 +1,7 @@
 """Regression tests for the third edge review (E20-E29)."""
 
+import base64
+import datetime as dt
 import json
 import os
 import sys
@@ -10,8 +12,10 @@ from pathlib import Path
 from unittest import mock
 
 from click.testing import CliRunner
-from cryptography.hazmat.primitives import serialization
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 from jsonschema import Draft4Validator, Draft7Validator
 from referencing import Registry, Resource
 
@@ -53,6 +57,27 @@ PYTHON_RSA = (
     "from cryptography.hazmat.primitives.asymmetric import rsa\n"
     "k = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
 )
+
+
+def certificate_der() -> bytes:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "bundle")])
+    return (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(dt.datetime(2026, 1, 1))
+        .not_valid_after(dt.datetime(2030, 1, 1))
+        .sign(key, hashes.SHA256())
+        .public_bytes(serialization.Encoding.DER)
+    )
+
+
+def pem(label: str, der: bytes) -> bytes:
+    body = base64.encodebytes(der)
+    return f"-----BEGIN {label}-----\n".encode() + body + f"-----END {label}-----\n".encode()
 
 
 def pem_private_key() -> bytes:
@@ -378,6 +403,29 @@ class OutputThroughLinkedDirectoryTests(TemporaryRoot):
         result = self.scan(str(self.root / "tree" / "out" / "r.sarif"))
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertTrue((self.root / "tree" / "out" / "r.sarif").is_file())
+
+
+class BundleWithOneBadCertificateTests(TemporaryRoot):
+    """E24: one unreadable certificate in a PEM bundle no longer hides the others."""
+
+    def test_good_certificates_are_kept_and_the_bad_one_is_a_gap(self):
+        good = certificate_der()
+        bad = certificate_der().replace(b"\xa0\x03\x02\x01\x02", b"\xa0\x03\x02\x01\x05", 1)
+        bundle = pem("CERTIFICATE", good) + pem("CERTIFICATE", bad) + pem("CERTIFICATE", good)
+        self.write("bundle.pem", bundle)
+        report = scan_report(self.root)
+        self.assertEqual(
+            [(item.rule_id, item.location.line) for item in report.findings],
+            [
+                ("asset.ec.cert", 1),
+                ("asset.ec.cert", bundle.count(b"\n", 0, bundle.rindex(b"-----BEGIN")) + 1),
+            ],
+        )
+        self.assertEqual(report.coverage_gaps, (("bundle.pem", "analysis_error:InvalidVersion"),))
+        self.assertEqual(report.scanned_files, 0)
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "high"])
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertIn("could not be analysed (InvalidVersion)", result.output)
 
 
 if __name__ == "__main__":

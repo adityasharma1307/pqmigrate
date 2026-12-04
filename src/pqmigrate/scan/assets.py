@@ -102,6 +102,22 @@ for _module, _name, _algorithm, _size in (
         _FIXED_KEYS[_kind] = (_algorithm, _size * 8)
 
 
+class PartlyUnreadable(Exception):
+    """Some key or certificate blocks in a file could not be read. The findings from the
+    blocks that could are kept; the file is still reported as a coverage gap."""
+
+    def __init__(self, findings: list[Finding], error_name: str) -> None:
+        super().__init__(error_name)
+        self.findings = findings
+        self.error_name = error_name
+
+
+class _UnreadableBlock(Exception):
+    def __init__(self, error_name: str) -> None:
+        super().__init__(error_name)
+        self.error_name = error_name
+
+
 def _key_info(key: object) -> tuple[str, int | None]:
     for kind, algorithm in _KEY_TYPES:
         if isinstance(key, kind):
@@ -254,7 +270,13 @@ def _pem(
 ) -> Finding | None:
     try:
         if label in _CERT_LABELS:
-            return _certificate(x509.load_pem_x509_certificate(block), path, line, offset, rules)
+            try:
+                cert = x509.load_pem_x509_certificate(block)
+                return _certificate(cert, path, line, offset, rules)
+            except _LOAD_ERRORS:
+                raise
+            except Exception as error:  # noqa: BLE001 - only this block is lost (E24)
+                raise _UnreadableBlock(type(error).__name__) from None
         if label == b"ENCRYPTED PRIVATE KEY":
             # PKCS#8 encryption hides the key algorithm; report that a key is present.
             return _present(UNKNOWN_KEY, path, line, offset, rules)
@@ -320,6 +342,7 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
         return []
 
     findings = []
+    unreadable: list[str] = []
     start = None
     offset = 0
     for line, raw in enumerate(io.BytesIO(data), 1):
@@ -330,9 +353,12 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
             if tag == b"BEGIN":
                 start = (label, line, offset) if label in _LABELS else None
             elif start is not None and label == start[0]:
-                finding = _pem(
-                    data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules
-                )
+                try:
+                    finding = _pem(
+                        data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules
+                    )
+                except _UnreadableBlock as error:
+                    unreadable.append(error.error_name)
                 start = None
         elif (
             start is None
@@ -346,6 +372,8 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
         if finding is not None:
             findings.append(finding)
         offset += len(raw)
+    if unreadable:
+        raise PartlyUnreadable(findings, unreadable[0])
     return findings
 
 
