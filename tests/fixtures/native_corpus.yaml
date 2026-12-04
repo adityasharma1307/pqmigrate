@@ -300,6 +300,12 @@ c:
         #include <openssl/evp.h>
         EVP_PKEY_CTX *ctx() { return EVP_PKEY_CTX_new_from_name(nullptr, "ML-DSA-65", nullptr); }
       findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+    - id: c-call-after-arithmetic-and-comparison
+      path: check.c
+      content: |
+        #include <openssl/rsa.h>
+        int ok(BIGNUM *e) { return 0 - 1 > RSA_generate_key_ex(0, 2048, e, 0); }
+      findings: [{rule_id: source.rsa.key, line: 2}]
   benign:
     - id: c-own-function-without-crypto-header
       path: util.c
@@ -374,4 +380,17 @@ c:
       content: |
         #include <stdio.h>
         void log_it(void) { printf("wc_MakeRsaKey failed\n"); }
+      findings: []
+    - id: c-member-call-through-pointer
+      path: engine.c
+      content: |
+        #include <openssl/rsa.h>
+        struct ops { int (*RSA_sign)(int); };
+        int run(struct ops *o) { return o->RSA_sign(1); }
+      findings: []
+    - id: cpp-member-call-on-object-with-crypto-header
+      path: driver.cpp
+      content: |
+        #include <openssl/evp.h>
+        int run(Driver &d, Driver *p) { return d.EVP_PKEY_keygen(1) + p -> EVP_DigestSign(2); }
       findings: []

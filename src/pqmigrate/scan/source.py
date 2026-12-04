@@ -229,13 +229,12 @@ def _token_findings(
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
             continue
-        if (
-            language == "c"
-            and index
-            and tokens[index - 1].kind == "name"
-            and tokens[index - 1].text not in _C_CALL_AFTER
-        ):
-            continue
+        if language == "c" and index:
+            before = tokens[index - 1]
+            if before.kind == "name" and before.text not in _C_CALL_AFTER:
+                continue  # a declaration: `int RSA_sign(...)`
+            if before.text == ">" and index > 1 and tokens[index - 2].text == "-":
+                continue  # member access through a pointer: `ops->RSA_sign(...)`
         resolve = aliases.get if scopes is None else scopes[index].resolve
         symbol, end = _resolved(tokens, index, language, resolve)
         if symbol not in matches:
