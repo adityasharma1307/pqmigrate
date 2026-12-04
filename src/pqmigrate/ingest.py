@@ -10,8 +10,9 @@ import hashlib
 import json
 import os
 import re
+from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import get_args
@@ -361,6 +362,8 @@ class IngestResult:
     not_shown: int = 0
     # Ids of shown findings lowered to info as static test keys or certificates.
     downgraded_in_tests: frozenset[str] = frozenset()
+    # Severity counts of the findings dropped by the cap, so --fail-on still sees them.
+    not_shown_severities: dict[str, int] = field(default_factory=dict)
 
 
 def ingest_cbom(path: Path | str) -> list[Finding]:
@@ -398,14 +401,16 @@ def read_cbom(path: Path | str) -> IngestResult:
     downgraded: set[str] = set()
     kept: set[tuple[object, ...]] = set()
     not_shown = 0
+    dropped: Counter[str] = Counter()
 
-    def keep(key: tuple[object, ...]) -> bool:
+    def keep(key: tuple[object, ...], severity: str) -> bool:
         nonlocal not_shown
         if key in kept:
             return False
         kept.add(key)
         if len(findings) >= MAX_INGESTED_FINDINGS:
             not_shown += 1
+            dropped[severity] += 1
             return False
         return True
 
@@ -417,7 +422,7 @@ def read_cbom(path: Path | str) -> IngestResult:
         fallback = f"{label}#{_text(component.get('bom-ref')) or name or 'component'}"
         places = _occurrences(component, fallback[:MAX_PATH_LENGTH])
         if (own := _own_finding(component, places)) is not None:
-            if keep(("own", own.id, own.rule_id, own.algorithm, own.location)):
+            if keep(("own", own.id, own.rule_id, own.algorithm, own.location), own.severity):
                 findings.append(own)
                 bundled = _bundled(own.rule_id, own.algorithm)
                 if bundled is not None and own.severity != bundled[1].severity:
@@ -495,11 +500,13 @@ def read_cbom(path: Path | str) -> IngestResult:
                     )
         for rule_id, algorithm, family, profile, extra in new:
             for place in places:
-                if keep((rule_id, algorithm, place, tuple(sorted(extra.items())))):
+                if keep(
+                    (rule_id, algorithm, place, tuple(sorted(extra.items()))), profile.severity
+                ):
                     findings.append(
                         _finding(rule_id, algorithm, family, profile, place, len(findings), **extra)
                     )
     findings.sort(
         key=lambda item: (item.location.path, item.location.line or 0, item.rule_id, item.id)
     )
-    return IngestResult(findings, not_shown, frozenset(downgraded))
+    return IngestResult(findings, not_shown, frozenset(downgraded), dict(sorted(dropped.items())))

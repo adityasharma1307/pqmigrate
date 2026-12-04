@@ -6,7 +6,12 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 
 from pqmigrate.model import Finding, Location
-from pqmigrate.report import coverage_gap_lines, dumps_safe, not_shown_line
+from pqmigrate.report import (
+    coverage_gap_lines,
+    dumps_safe,
+    findings_not_shown_line,
+    not_shown_line,
+)
 from pqmigrate.rules import load_data, load_rules
 
 # Lane 2 is listed first because it is the one that is urgent now.
@@ -73,6 +78,8 @@ class Plan:
     coverage_gaps: tuple[tuple[str, str], ...] = ()
     # Ingested CBOM findings dropped by the ingest cap.
     not_shown: int = 0
+    # Scan findings past the listing caps (see pqmigrate.scan.result.MAX_FINDINGS).
+    findings_not_shown: int = 0
 
     @property
     def source_ids(self) -> tuple[str, ...]:
@@ -219,6 +226,8 @@ def render_plan_text(plan: Plan) -> str:
     ]
     if plan.not_shown:
         lines.append(not_shown_line(plan.not_shown))
+    if plan.findings_not_shown:
+        lines.append(findings_not_shown_line(plan.findings_not_shown))
     gaps = plan.coverage_gaps
     if not plan.sections:
         if gaps:
@@ -292,6 +301,7 @@ def render_plan_json(plan: Plan) -> str:
         {
             "total_findings": plan.total_findings,
             **({"ingested_not_shown": plan.not_shown} if plan.not_shown else {}),
+            **({"findings_not_shown": plan.findings_not_shown} if plan.findings_not_shown else {}),
             "skipped_paths": [
                 {"path": path, "reason": reason} for path, reason in plan.coverage_gaps
             ],

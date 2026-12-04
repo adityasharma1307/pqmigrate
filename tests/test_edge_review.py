@@ -59,7 +59,9 @@ class EdgeTests(unittest.TestCase):
         report = scan_report(self.root)
         elapsed = time.perf_counter() - start
         print(f"E1: {count} PEM + 200 OpenSSH RSA-4096 private keys scanned in {elapsed:.2f} s")
-        self.assertEqual(len(report.findings), count + 200)
+        # E30: at most 50 findings per rule in a file are listed; the rest are counted.
+        self.assertEqual(len(report.findings), 50 + 50)
+        self.assertEqual(report.findings_not_shown, count + 200 - 100)
         self.assertTrue(all(item.key_size_bits == 4096 for item in report.findings))
         self.assertLess(elapsed, 5.0)
 

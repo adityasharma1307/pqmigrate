@@ -240,6 +240,8 @@ def _calls(source: str) -> Iterator[PythonCall]:
                 pending.extend((child, scope) for child in value if isinstance(child, ast.AST))
             elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
                 pending.append((value, scope))
+    # In source order, so a per-rule cap on findings keeps the first ones in the file.
+    visited_calls.sort(key=lambda entry: (entry[0].lineno, entry[0].col_offset))
     for node, scope in visited_calls:
         if (symbol := _symbol(node.func, scope)) is not None:
             argument = node.args[0] if node.args else None

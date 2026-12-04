@@ -110,6 +110,12 @@ def build_cbom(result: ScanResult) -> dict:
                     }
                     for path, reason in result.skipped_paths
                 ),
+                # Disclosure only: never read back by --ingest.
+                {"name": "pqmigrate:findings_not_shown", "value": str(result.not_shown_total)},
+                *(
+                    {"name": f"pqmigrate:not_shown:{severity}", "value": str(count)}
+                    for severity, count in result.not_shown_severities.items()
+                ),
                 # Disclosure only: never read back by --ingest and never a --fail-on failure.
                 {
                     "name": "pqmigrate:ignored_directories",

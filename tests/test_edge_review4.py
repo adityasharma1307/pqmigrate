@@ -1,0 +1,170 @@
+"""Regression tests for the fourth edge review (E30-E33, E19)."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from click.testing import CliRunner
+
+from pqmigrate.cli import cli
+from pqmigrate.report import render_json, render_text
+from pqmigrate.report.cbom import render_cbom
+from pqmigrate.report.html import render_html
+from pqmigrate.report.sarif import render_sarif
+from pqmigrate.scan import scan_report
+from pqmigrate.scan.result import MAX_FINDINGS, MAX_FINDINGS_PER_FILE_RULE, reaches
+
+RSA = "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+RSA_CALL = "rsa.generate_private_key(65537, 2048)\n"
+OAEP = (
+    "from cryptography.hazmat.primitives.asymmetric import padding\n"
+    "padding.OAEP(mgf=None, algorithm=None, label=None)\n"
+)
+
+
+class TemporaryRoot(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def write(self, name, data):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode())
+        return path
+
+
+def own_component(rule_id, line):
+    values = {"rule_id": rule_id, "confidence": "high", "evidence_kind": "source"}
+    return {
+        "type": "cryptographic-asset",
+        "name": "RSA",
+        "cryptoProperties": {"assetType": "algorithm"},
+        "evidence": {"occurrences": [{"location": "app.py", "line": line}]},
+        "properties": [
+            {"name": f"pqmigrate:{key}", "value": value} for key, value in values.items()
+        ],
+    }
+
+
+class FindingCapTests(TemporaryRoot):
+    """E30: findings are listed up to 50 per rule in a file and 10,000 per scan; the rest
+    are counted by severity, reported in every format, and still decide --fail-on."""
+
+    def test_at_most_50_per_rule_in_a_file(self):
+        self.write("app.py", RSA + RSA_CALL * 120 + OAEP)
+        self.write("other.py", RSA + RSA_CALL * 3)
+        report = scan_report(self.root)
+        listed = [(item.location.path, item.rule_id) for item in report.findings]
+        self.assertEqual(listed.count(("app.py", "source.rsa.key")), MAX_FINDINGS_PER_FILE_RULE)
+        self.assertEqual(listed.count(("app.py", "source.rsa.encryption")), 1)
+        self.assertEqual(listed.count(("other.py", "source.rsa.key")), 3)
+        self.assertEqual(report.findings_not_shown, 70)
+        self.assertEqual(report.not_shown_severities, {"medium": 70})
+        # The first 50 by line are the ones listed.
+        lines = sorted(
+            item.location.line
+            for item in report.findings
+            if item.location.path == "app.py" and item.rule_id == "source.rsa.key"
+        )
+        self.assertEqual(lines, list(range(2, 52)))
+
+    def test_at_most_10000_per_scan_most_severe_first(self):
+        for index in range(205):
+            self.write(f"a{index:03}.py", RSA + RSA_CALL * 50)
+        self.write("z_last.py", OAEP)
+        report = scan_report(self.root)
+        self.assertEqual(len(report.findings), MAX_FINDINGS)
+        self.assertEqual(report.findings_not_shown, 205 * 50 + 1 - MAX_FINDINGS)
+        self.assertEqual(report.not_shown_severities, {"medium": 251})
+        self.assertIn("source.rsa.encryption", {item.rule_id for item in report.findings})
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "high"])
+        self.assertEqual(result.exit_code, 1)
+
+    def test_the_note_is_in_all_five_formats(self):
+        self.write("app.py", RSA + RSA_CALL * 60)
+        report = scan_report(self.root)
+        text = render_text(report)
+        self.assertIn("50 findings.", text)
+        self.assertIn("10 more findings not shown (at most 50 per rule in a file", text)
+        self.assertIn("they still count for --fail-on", text)
+        summary = json.loads(render_json(report))["summary"]
+        self.assertEqual(summary["findings_not_shown"], 10)
+        self.assertEqual(summary["not_shown_by_severity"], {"medium": 10})
+        run = json.loads(render_sarif(report))["runs"][0]
+        self.assertEqual(run["properties"]["findings_not_shown"], 10)
+        self.assertEqual(run["properties"]["not_shown_by_severity"], {"medium": 10})
+        notes = [
+            item["message"]["text"] for item in run["invocations"][0]["toolExecutionNotifications"]
+        ]
+        self.assertTrue(any("10 more findings not shown" in note for note in notes))
+        self.assertIn("10 more findings not shown", render_html(report))
+        properties = {
+            row["name"]: row["value"]
+            for row in json.loads(render_cbom(report))["metadata"]["properties"]
+        }
+        self.assertEqual(properties["pqmigrate:findings_not_shown"], "10")
+        self.assertEqual(properties["pqmigrate:not_shown:medium"], "10")
+
+    def test_nothing_capped_adds_no_summary_keys(self):
+        self.write("app.py", RSA + RSA_CALL)
+        summary = json.loads(render_json(scan_report(self.root)))["summary"]
+        self.assertNotIn("findings_not_shown", summary)
+        self.assertNotIn("not_shown_by_severity", summary)
+        self.assertNotIn("more findings not shown", render_text(scan_report(self.root)))
+
+    def test_a_dropped_high_still_trips_fail_on_high(self):
+        # The ingest cap keeps the first 10,000 in file order, so the one high-severity
+        # finding (RSA encryption) at the end is dropped, yet --fail-on high still fails.
+        components = [own_component("source.rsa.key", line) for line in range(1, 10_001)]
+        components.append(own_component("source.rsa.encryption", 20_000))
+        cbom = self.write(
+            "forged.cdx.json",
+            json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6", "components": components}),
+        )
+        empty = self.root / "empty"
+        empty.mkdir()
+        result = CliRunner().invoke(
+            cli, ["scan", str(empty), "--ingest", str(cbom), "--format", "json"]
+        )
+        report = json.loads(result.output)
+        self.assertNotIn("high", {item["severity"] for item in report["findings"]})
+        self.assertEqual(report["summary"]["not_shown_by_severity"], {"high": 1})
+        for command in (
+            ["scan", str(empty), "--ingest", str(cbom), "--fail-on", "high"],
+            ["plan", str(cbom), "--fail-on", "high"],
+        ):
+            with self.subTest(command=command[0]):
+                self.assertEqual(CliRunner().invoke(cli, command).exit_code, 1)
+
+    def test_reaches_counts_not_shown_severities(self):
+        self.assertTrue(reaches([], {"high": 1}, "high"))
+        self.assertTrue(reaches([], {"high": 1}, "low"))
+        self.assertFalse(reaches([], {"medium": 3, "high": 0}, "high"))
+        self.assertFalse(reaches([], {}, "info"))
+
+    def test_hash_parameters_past_the_cap_are_not_counted(self):
+        lines = "ec.ECDSA(hashes.SHA256())\n" * 60
+        self.write(
+            "sign.py",
+            "from cryptography.hazmat.primitives.asymmetric import ec\n"
+            "from cryptography.hazmat.primitives import hashes\n" + lines,
+        )
+        report = scan_report(self.root)
+        self.assertEqual({item.rule_id for item in report.findings}, {"source.ecdsa"})
+        self.assertEqual(report.not_shown_severities, {"medium": 10})
+
+    def test_plan_reports_scan_findings_not_shown(self):
+        self.write("app.py", RSA + RSA_CALL * 60)
+        text = CliRunner().invoke(cli, ["plan", str(self.root)]).output
+        self.assertIn("10 more findings not shown", text)
+        plan = json.loads(
+            CliRunner().invoke(cli, ["plan", str(self.root), "--format", "json"]).output
+        )
+        self.assertEqual(plan["findings_not_shown"], 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

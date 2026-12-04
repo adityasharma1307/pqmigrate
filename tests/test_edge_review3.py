@@ -112,7 +112,9 @@ class RustGlobCostTests(TemporaryRoot):
         started = time.perf_counter()
         findings = scan_report(self.root).findings
         elapsed = time.perf_counter() - started
-        self.assertEqual(len(findings), 6000)
+        # E30: 50 per rule in a file are listed and the other 5,950 counted.
+        self.assertEqual(len(findings), 50)
+        self.assertEqual(scan_report(self.root).findings_not_shown, 5950)
         self.assertEqual({item.rule_id for item in findings}, {"source.rsa.key"})
         # 6,000 globs x 6,000 calls took about 6 s when each call tried every glob.
         self.assertLess(elapsed, 3.0)

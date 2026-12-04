@@ -1,5 +1,6 @@
 """Scan a directory or a single file as data."""
 
+import heapq
 import os
 from collections import Counter
 from dataclasses import replace
@@ -9,10 +10,18 @@ from pqmigrate.model import Finding, PathKind
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.assets import PartlyUnreadable, detect_assets
 from pqmigrate.scan.config import detect_config
-from pqmigrate.scan.refine import refine_source
-from pqmigrate.scan.result import ANALYSIS_ERROR, ARCHIVE_SUFFIXES, ScanResult, SourceSkipped
+from pqmigrate.scan.refine import overflow_severities, refine_source
+from pqmigrate.scan.result import (
+    ANALYSIS_ERROR,
+    ARCHIVE_SUFFIXES,
+    MAX_FINDINGS,
+    MAX_FINDINGS_PER_FILE_RULE,
+    SEVERITIES,
+    ScanResult,
+    SourceSkipped,
+)
 from pqmigrate.scan.signatures import detect_signatures
-from pqmigrate.scan.source import detect_source, source_hints
+from pqmigrate.scan.source import FindingBudget, detect_source, source_hints
 from pqmigrate.scan.walker import walk
 
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
@@ -65,6 +74,34 @@ def in_tests(item: Finding, kind: PathKind) -> Finding:
     )
 
 
+class _Listed:
+    """Keeps at most LIMIT findings, the most severe first (earlier ones on a tie), and
+    counts by severity the ones it drops, so memory stays bounded on a hostile tree."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.heap: list[tuple[int, int, Finding]] = []
+        self.dropped: Counter[str] = Counter()
+        self.order = 0
+
+    def add(self, item: Finding) -> None:
+        self.order += 1
+        entry = (SEVERITIES.index(item.severity), -self.order, item)
+        if len(self.heap) < self.limit:
+            heapq.heappush(self.heap, entry)
+        elif entry[:2] > self.heap[0][:2]:
+            self.dropped[heapq.heapreplace(self.heap, entry)[2].severity] += 1
+        else:
+            self.dropped[item.severity] += 1
+
+    def drop(self, item: Finding) -> None:
+        self.dropped[item.severity] += 1
+
+    @property
+    def findings(self) -> list[Finding]:
+        return [entry[2] for entry in self.heap]
+
+
 def resolve_root(path: Path) -> Path:
     """Resolve a user-supplied scan root once, following links in it and its ancestors.
 
@@ -78,7 +115,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     rules = load_rules()
     hints = source_hints(rules)
     counters: Counter[str] = Counter()
-    findings: list[Finding] = []
+    listed = _Listed(MAX_FINDINGS)
     skipped_paths: list[tuple[str, str]] = []
     archives: list[str] = []
     scanned = 0
@@ -106,8 +143,13 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
                 failure = failure or error
             except Exception as error:  # noqa: BLE001 - one bad file must not end the scan
                 failure = failure or error
+        budget = FindingBudget(MAX_FINDINGS_PER_FILE_RULE)
         try:
-            source = refine_source(list(detect_source(data, location, rules, hints)))
+            built = list(detect_source(data, location, rules, hints, budget))
+            source = refine_source(built, budget.overflow)
+            if budget.overflow:
+                # Matches past the per-file, per-rule cap were never built; count them.
+                listed.dropped.update(overflow_severities(built, budget.overflow))
         except SourceSkipped as error:
             skip(str(error))
             skip_path(location, str(error))
@@ -127,12 +169,20 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
             # Path kind comes from the path below the scan root only: a checkout under
             # /tmp/tests/ or a repository named spec is not test code.
             kind = _path_kind(tuple(location.lower().split("/")))
-            for item in (*assets, *source):
+            per_rule: Counter[str] = Counter()
+            for item in sorted(
+                (*assets, *source), key=lambda item: (item.location.line or 0, item.rule_id)
+            ):
                 if kind != "product":
                     marked = in_tests(item, kind)
                     downgraded += marked.severity != item.severity
                     item = marked
-                findings.append(item)
+                per_rule[item.rule_id] += 1
+                if per_rule[item.rule_id] > MAX_FINDINGS_PER_FILE_RULE:
+                    listed.drop(item)
+                else:
+                    listed.add(item)
+    findings = listed.findings
     findings.sort(
         key=lambda finding: (
             finding.location.path,
@@ -148,6 +198,8 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         tuple(skipped_paths),
         archives=tuple(archives),
         downgraded_in_tests=downgraded,
+        findings_not_shown=sum(listed.dropped.values()),
+        not_shown_severities=dict(sorted(listed.dropped.items())),
     )
 
 

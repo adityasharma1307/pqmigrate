@@ -1,5 +1,6 @@
 """Command-line entry point."""
 
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from pqmigrate.report.cbom import render_cbom
 from pqmigrate.report.html import render_html
 from pqmigrate.report.sarif import render_sarif
 from pqmigrate.scan import resolve_root, scan_report
+from pqmigrate.scan.result import reaches
 
 _SEVERITY = ("info", "low", "medium", "high")
 _FORMATS = ("text", "json", "cbom", "sarif", "html")
@@ -86,6 +88,14 @@ def scan_command(
             result,
             findings=findings,
             ingest_not_shown=imported.not_shown,
+            not_shown_severities=dict(
+                sorted(
+                    (
+                        Counter(result.not_shown_severities)
+                        + Counter(imported.not_shown_severities)
+                    ).items()
+                )
+            ),
             downgraded_in_tests=result.downgraded_in_tests
             + sum(item.id in imported.downgraded_in_tests for item in added),
         )
@@ -111,8 +121,8 @@ def scan_command(
         except OSError:
             raise click.ClickException("Could not write the output file.") from None
     if fail_on is not None:
-        threshold = _SEVERITY.index(fail_on)
-        if any(_SEVERITY.index(item.severity) >= threshold for item in result.findings):
+        # Findings past the listing caps were counted by severity and still count here.
+        if reaches(result.findings, result.not_shown_severities, fail_on):
             raise click.exceptions.Exit(1)
         if result.coverage_gaps and not allow_skips:
             click.echo(

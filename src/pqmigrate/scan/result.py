@@ -1,6 +1,7 @@
 """Scan coverage and skip reasons."""
 
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 
 from pqmigrate.model import Finding
 
@@ -35,6 +36,21 @@ ARCHIVE_SUFFIXES = (
 )
 
 
+# Findings listed per (file, rule) and per scan; the rest are counted, by severity, and
+# still decide --fail-on. The per-scan number is the same as the CBOM ingest cap.
+MAX_FINDINGS_PER_FILE_RULE = 50
+MAX_FINDINGS = 10_000
+SEVERITIES = ("info", "low", "medium", "high")
+
+
+def reaches(findings: Iterable[Finding], not_shown: Mapping[str, int], level: str) -> bool:
+    """Whether any finding, listed or not shown because of a cap, is at or above LEVEL."""
+    threshold = SEVERITIES.index(level)
+    return any(SEVERITIES.index(item.severity) >= threshold for item in findings) or any(
+        count and SEVERITIES.index(severity) >= threshold for severity, count in not_shown.items()
+    )
+
+
 class SourceSkipped(Exception):
     """Source analysis stopped for a fixed, reportable reason."""
 
@@ -52,6 +68,14 @@ class ScanResult:
     ingest_not_shown: int = 0
     # Static key or certificate findings under a test or fixture path lowered to info.
     downgraded_in_tests: int = 0
+    # Scan findings beyond MAX_FINDINGS_PER_FILE_RULE or MAX_FINDINGS that were not listed.
+    findings_not_shown: int = 0
+    # Severity counts of every finding not listed (scan and ingest caps), for --fail-on.
+    not_shown_severities: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def not_shown_total(self) -> int:
+        return self.findings_not_shown + self.ingest_not_shown
 
     @property
     def coverage_gaps(self) -> tuple[tuple[str, str], ...]:

@@ -9,7 +9,7 @@ from pqmigrate.ingest import MAX_INGESTED_FINDINGS
 from pqmigrate.model import Finding
 from pqmigrate.report._common import safe_text
 from pqmigrate.rules import load_rules
-from pqmigrate.scan.result import ScanResult
+from pqmigrate.scan.result import MAX_FINDINGS, MAX_FINDINGS_PER_FILE_RULE, ScanResult
 
 MAX_TEXT_SKIPS = 20
 _REASONS = {
@@ -68,6 +68,17 @@ def render_json(result: ScanResult) -> str:
                 **(
                     {"ingested_not_shown": result.ingest_not_shown}
                     if result.ingest_not_shown
+                    else {}
+                ),
+                # Present only when the listing caps left findings out.
+                **(
+                    {"findings_not_shown": result.findings_not_shown}
+                    if result.findings_not_shown
+                    else {}
+                ),
+                **(
+                    {"not_shown_by_severity": result.not_shown_severities}
+                    if result.not_shown_severities
                     else {}
                 ),
                 # Present only when static test keys or certificates were lowered to info.
@@ -139,6 +150,14 @@ def not_shown_line(count: int) -> str:
     )
 
 
+def findings_not_shown_line(count: int) -> str:
+    return (
+        f"{count:,} more findings not shown (at most {MAX_FINDINGS_PER_FILE_RULE} per rule in a "
+        f"file and {MAX_FINDINGS:,} per scan are listed, most severe first); they still count "
+        "for --fail-on."
+    )
+
+
 def downgraded_text(count: int) -> str:
     return (
         f"{count} static test key{'s' if count != 1 else ''} or certificate"
@@ -198,6 +217,8 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
     if result.downgraded_in_tests:
         findings += f" ({downgraded_text(result.downgraded_in_tests)})"
     lines = [summary + ".", findings + "."]
+    if result.findings_not_shown:
+        lines.append(findings_not_shown_line(result.findings_not_shown))
     if result.ingest_not_shown:
         lines.append(not_shown_line(result.ingest_not_shown))
     if (note := coverage_note_line(result)) is not None:
