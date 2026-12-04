@@ -65,8 +65,8 @@ pqmigrate scan . --ingest other.cbom.json         # add another tool's CBOM
 
 `--fail-on LEVEL` exits 1 if any finding is at or above LEVEL. It also exits 1 if
 any file could not be scanned, unless you pass `--allow-skips`. `scan` lists SHA-2
-hashes at `info`, marked no action needed, so an inventory is complete; the text output shows one line per file,
-and `--verbose` shows every use.
+hashes at `info`, marked no action needed, so an inventory is complete. The text
+output shows one line per file for them, and `--verbose` shows every use.
 
 ## What it reads
 
