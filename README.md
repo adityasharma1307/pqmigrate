@@ -1,8 +1,9 @@
 # pqmigrate
 
-pqmigrate finds the cryptography in a repository that a large quantum computer
-could break, and says what to move first. It reads files and never runs them. It
-works offline.
+pqmigrate scans a repository for cryptography that a large quantum computer could
+break: RSA, elliptic-curve and Diffie-Hellman keys, signatures and certificates,
+and the settings that use them. It reads files and never runs them. It works
+offline.
 
 ```sh
 pipx install git+https://github.com/adityasharma1307/pqmigrate
@@ -13,13 +14,14 @@ Python 3.10 or newer. It is not on PyPI yet.
 
 ## First result
 
-This is a scan of [qknot](https://github.com/adityasharma1307/qknot) at commit
-`fa0e3e3`, with its tests excluded. The output is trimmed.
+A scan of [qknot](https://github.com/adityasharma1307/qknot) at commit `fa0e3e3`,
+tests excluded, trimmed:
 
 ```text
 $ pqmigrate scan qknot --exclude 'tests/**'
 Scanned 148 files, skipped 4: 1 excluded, 1 ignored path, 2 over 5 MB.
 45 findings.
+Not looked inside: 1 ignored directory (.git) and 1 archive not unpacked; this does not fail --fail-on (--format json lists them).
 
 Not scanned, so cryptography here is not reported:
 "data/npm_frame_2026-07-30.txt": over 5 MB
@@ -29,13 +31,11 @@ Product code:
 "release/qknot-0.1.1.bundle.json": [info] Ed25519 + ML-DSA-87 (signature; hybrid; low confidence) [artefact.hybrid.signature]
 "release/registration/fulcio_root_0.der": [medium] EC (cert; broken_by_shor; high confidence; forge_later; 384 bits; expires 2031-02-23T03:20:29Z; issuer signature ECDSA-SHA384) [asset.ec.cert]
   Review the subject key and issuer signature. Coordinate migration with the issuer and relying parties.
-"scripts/verify/check_sigstore_fixture.py":211: [medium] ECDSA (signature; broken_by_shor; high confidence; forge_later) [source.ecdsa]
-  Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first.
 ...
 ```
 
-`--fail-on high` on the same scan exits 1. No finding is high; the exit comes
-from the two files over 5 MB. Add `--allow-skips` to accept that.
+`--fail-on high` on that scan exits 1. No finding is high; the exit comes from the
+two files over 5 MB. Add `--allow-skips` to accept that.
 
 ## Commands
 
@@ -46,13 +46,14 @@ pqmigrate sign release.tar.gz     # hybrid Ed25519 + ML-DSA signature, made by q
 pqmigrate verify release.tar.gz   # check that signature
 ```
 
-`sign` and `verify` need the signing extra: `pipx inject pqmigrate qknot`. Signing
-is done by [qknot](https://github.com/adityasharma1307/qknot), which has the
-details on keys and bundles. Signing stays offline unless you pass
-`--allow-network`.
+`sign` and `verify` need the signing extra: `pipx inject pqmigrate qknot`. They use
+the `qknot` installed next to the Python that runs pqmigrate, or one on a safe
+`PATH`. Otherwise pass `--qknot /absolute/path/to/qknot`. Signing stays offline
+unless you pass `--allow-network`. [qknot](https://github.com/adityasharma1307/qknot)
+has the details on keys and bundles.
 
-`scan` can also write other formats. Reports never contain key material,
-certificate subjects or source snippets.
+`scan` can write other formats. Reports never contain key material, certificate
+subjects or source snippets.
 
 ```sh
 pqmigrate scan . --format html -o report.html     # one file, no scripts
@@ -64,9 +65,11 @@ pqmigrate scan . --ingest other.cbom.json         # add another tool's CBOM
 ```
 
 `--fail-on LEVEL` exits 1 if any finding is at or above LEVEL. It also exits 1 if
-any file could not be scanned, unless you pass `--allow-skips`. `scan` lists SHA-2
-hashes at `info`, marked no action needed, so an inventory is complete. The text
-output shows one line per file for them, and `--verbose` shows every use.
+any file could not be scanned, unless you pass `--allow-skips`. Archives and
+`node_modules` or `.git` directories are not scanned either, but they do not fail
+`--fail-on`; they are listed under "Not looked inside" and in `coverage_notes` in
+the JSON output. SHA-2 digests are listed at `info`, marked no action needed. The
+text output shows one line per file for them, and `--verbose` shows every use.
 
 ## What it reads
 
@@ -74,26 +77,65 @@ output shows one line per file for them, and `--verbose` shows every use.
   crypto APIs, including ML-KEM, ML-DSA, SLH-DSA and hybrid use.
 - Rust (`use` of a known crypto crate) and C and C++ (files that include a
   crypto header). These two are token-level matchers.
-- Unencrypted PEM and OpenSSH keys, and PEM or DER certificates: algorithm, key
-  size, expiry and issuer signature algorithm.
+- PEM, DER and OpenSSH keys and certificates: algorithm, key size, expiry and
+  issuer signature algorithm. An encrypted private key is reported as a key whose
+  algorithm could not be read.
 - `sshd_config` and `ssh_config` key exchange and host key lines; nginx and Apache
   curve and group directives; `Groups`, `Curves` and `default_bits` in
   `openssl.cnf`; commit and tag signing in `.gitconfig`.
-- Release signatures (`.sig`, `.asc` and related bundles): which algorithm signed.
-- CycloneDX 1.4 to 1.6 CBOMs from other tools, through `--ingest`.
+- Release signature bundles: which algorithm signed.
+- CycloneDX 1.4 to 1.6 CBOMs from other tools, through `--ingest`, and `plan` on a
+  CBOM file.
 
-## Two lanes
+## Tried on real projects
 
-Key exchange and RSA encryption protect secrets in transit. Traffic recorded
-today can be decrypted later, so these go first. Signatures and certificates can
-only be forged once the machine exists, but a root of trust takes years to
-replace, so plan those now.
+qknot is the example above. Here are two more, run on the same build. Trimmed:
 
-NIST IR 8547 (final, October 2026) deprecates RSA, ECDSA, EdDSA and
-Diffie-Hellman after 2030 and disallows them after 2035
-([csrc.nist.gov/pubs/ir/8547/final](https://csrc.nist.gov/pubs/ir/8547/final)).
-Other systems have other deadlines, and pqmigrate does not pick one for you.
-Every source is in [`sources.yaml`](src/pqmigrate/rules/sources.yaml).
+```text
+$ pqmigrate scan paramiko        # Python, commit 0e9ccb9
+Scanned 196 files, skipped 1: 1 ignored path.
+53 findings.
+"paramiko/kex_curve25519.py":30: [high] X25519 (kex; broken_by_shor; high confidence; harvest_now_decrypt_later) [source.x25519]
+"paramiko/kex_mlkem.py":76: [info] X25519 (with ML-KEM in this file) (kex; hybrid; medium confidence) [source.x25519.hybrid-component]
+...
+
+$ pqmigrate scan golang-jwt      # Go, commit 3623013
+Scanned 78 files, skipped 1: 1 ignored path.
+20 findings.
+"ecdsa.go":83: [medium] ECDSA (signature; broken_by_shor; medium confidence; forge_later) [source.ecdsa]
+"rsa.go":65: [medium] RSA (signature; broken_by_shor; medium confidence; forge_later) [source.rsa.signature]
+...
+```
+
+What it got wrong or missed on these three:
+
+- paramiko has 7 high findings: X25519 and ECDH key exchange in `kex_curve25519.py`
+  and `kex_ecdh_nist.py`, and one in `tests/test_kex.py:142`. The test one is a
+  fixed test key, but API calls in test files keep their severity.
+- It misses paramiko's finite-field Diffie-Hellman in `kex_group14.py` and
+  `kex_gex.py` (written as `pow(g, x, p)`), and the algorithm-name tables in
+  `transport.py`.
+- It reports ML-KEM in `kex_mlkem.py` once per key, not for `encapsulate` and
+  `decapsulate` separately.
+- It misses `ed25519Key.Sign` in golang-jwt (`ed25519.go:73`) and the key parsing in
+  `rsa_utils.go`. Only `ed25519.Verify` is reported.
+- In qknot it cannot see the `dilithium_py` loader, which looks the module up by
+  name from a dictionary, and it does not open `release/qknot-0.1.1.tar.gz`.
+
+## Sources and dates
+
+Each finding lists the sources behind its advice, all in
+[`sources.yaml`](src/pqmigrate/rules/sources.yaml). The main one is NIST IR 8547
+(final, October 2026, [csrc.nist.gov/pubs/ir/8547/final](https://csrc.nist.gov/pubs/ir/8547/final)).
+It says NIST will deprecate quantum-vulnerable public-key cryptography (RSA,
+ECDSA, EdDSA, Diffie-Hellman) after 2030 and disallow it under NIST standards and
+guidelines after 2035. Other systems have earlier or different deadlines, and
+pqmigrate does not choose one for you.
+
+Key exchange and RSA encryption protect data in transit that someone could record
+now and decrypt later, so the plan puts those first. Signatures and certificates
+can only be forged once the machine exists, but roots of trust take years to
+replace, so it asks you to start on those early.
 
 ## GitHub Action
 
@@ -134,36 +176,43 @@ code-scanning file links to start under a subdirectory.
 
 ## Limits
 
-It is rule-based and will miss things. These are known:
+It is rule-based and will miss things. A clean scan means the rules found nothing;
+it is not a vulnerability scan, a compliance check or a proof that code is safe.
+Known gaps:
 
 - No lockfile scanning.
+- No rules for SHA-1, TLS protocol versions or weak symmetric ciphers. A server
+  with no explicit algorithm setting gets no finding, because pqmigrate does not
+  know your OpenSSL or OpenSSH defaults. Config matching is line by line and does
+  not follow `Include`.
 - Go: `ed25519.PrivateKey.Sign` and x509 parsing are not reported.
 - Python: finite-field Diffie-Hellman written as `pow(g, x, p)` is not reported.
 - SSH algorithm names listed in source code (tables of `diffie-hellman-group14-sha256`
   and the like) are not read. Only config files are.
-- Indirect use is missed. A name looked up in a dictionary and loaded later, like
-  qknot's `dilithium_py` loader, gives no finding.
-- The rustls group `SECP256R1MLKEM768` is not mapped.
+- Indirect use is missed. A name looked up in a dictionary and loaded later is not
+  found.
+- The rustls group `SECP256R1MLKEM768` is not mapped. Rust `use crate::*` is not
+  followed.
 - Rust and C/C++ matching is by token. C and C++ files that do not include a
   crypto header are not looked at.
-- No rules for SHA-1, TLS protocol versions or weak symmetric ciphers. A server
-  with no explicit algorithm setting gets no finding, because pqmigrate does not
-  know your OpenSSL or OpenSSH defaults. Config matching is line by line and
-  does not follow `Include`.
-- It skips `.git`, `node_modules`, symlinks, archives, encrypted keys and files
-  over 5 MB, and it does not check certificate trust. Skipped files are counted,
-  and they make `--fail-on` fail unless you pass `--allow-skips`.
-
-## What this is not
-
-It is not a vulnerability scanner, a compliance check or a proof that code is
-safe. A clean scan means the rules found nothing.
+- ML-KEM `encapsulate` and `decapsulate` are not reported separately from key
+  generation.
+- Only static key and certificate files under test or fixture paths are lowered to
+  `info`. API calls in those paths keep their severity.
+- `plan` and `--ingest` accept a CBOM up to 8 MB and 10,000 findings (extra
+  findings are dropped with a notice) and recompute severity, so a CBOM cannot
+  lower a finding.
+- Python files that are too large, too complex or have a syntax error are listed
+  as not scanned, with no fallback. They make `--fail-on` fail unless you pass
+  `--allow-skips`, as do files over 5 MB.
+- Archives (`.zip`, `.jar`, `.war`, `.whl`, `.tar`, `.tar.gz`) are not opened.
+  `node_modules` and `.git` directories and symlinks are skipped. Certificate trust is not checked.
 
 ## Speed
 
 On Linux x86-64 with Python 3.13.5, a tree of 50,000 small files (100 with
-findings) scanned in 0.75 s, not counting the time to create it. Run
-`python benchmarks/scan.py` to repeat this.
+findings) scanned in 0.79 s, not counting the time to create it. Run
+`python benchmarks/scan.py` to repeat it.
 
 ## License
 
