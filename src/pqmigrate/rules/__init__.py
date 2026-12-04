@@ -182,7 +182,10 @@ def load_rules() -> RuleTable:
                 assets[asset] = rule
                 continue
             for language, entries in row["matches"].items():
-                if language not in {"python", "javascript", "go", "java", "c"} or not entries:
+                if (
+                    language not in {"python", "javascript", "go", "java", "c", "rust"}
+                    or not entries
+                ):
                     raise ValueError(f"Invalid language matches for rule: {rule.id}")
                 symbols = code.setdefault(language, {})
                 for entry in entries:

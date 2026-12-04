@@ -1,4 +1,4 @@
-"""Small lexer shared by the JavaScript, Go, and Java detectors."""
+"""Small lexer shared by the JavaScript, Go, Java, C/C++ and Rust detectors."""
 
 import re
 from dataclasses import dataclass
@@ -16,6 +16,12 @@ _QUOTED = {
 _NEWLINE = re.compile(r"[\r\n]")
 _REGEX_SPECIAL = re.compile(r"[/\\\[\]\r\n]")
 _REGEX_FLAGS = re.compile(r"[a-zA-Z]*")
+# Rust: raw strings (r"..", r#".."#, br".."), strings that may span lines, char literals,
+# and lifetimes ('a), which must not be read as the start of a quoted string.
+_RUST_RAW = re.compile(r'b?r(#*)"')
+_RUST_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
+_RUST_CHAR = re.compile(r"'(?:[^'\\\r\n]|\\[^\r\n]{1,10}?)'")
+_RUST_LIFETIME = re.compile(r"'[A-Za-z_][A-Za-z0-9_]*")
 _REGEX_AFTER = {"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "=>", "return", "throw", "case"}
 
 
@@ -81,9 +87,27 @@ def tokenize(source: str, language: str) -> list[Token]:
     line = 1
     position = 0
     end = len(source)
+    rust = language == "rust"
     while position < end:
         char = source[position]
-        if char in {'"', "'"}:
+        raw = _RUST_RAW.match(source, position) if rust and char in "br" else None
+        if raw is not None:
+            close = source.find('"' + raw.group(1), raw.end())
+            stop = close + 1 + len(raw.group(1)) if close >= 0 else end
+            kind = "string"
+        elif rust and char == '"':
+            string = _RUST_STRING.match(source, position)
+            stop, kind = (string.end() if string else end), "string"
+        elif rust and char == "'":
+            quoted = _RUST_CHAR.match(source, position)
+            if quoted is not None:
+                stop, kind = quoted.end(), "string"
+            else:
+                lifetime = _RUST_LIFETIME.match(source, position)
+                stop, kind = (lifetime.end() if lifetime else position + 1), "skip"
+        elif rust and source.startswith("::", position):
+            stop, kind = position + 2, "symbol"
+        elif char in {'"', "'"}:
             quote = '"""' if language == "java" and source.startswith('"""', position) else char
             stop = _quoted_end(source, position + len(quote), quote, javascript)
             kind = "opaque" if quote == '"""' else "string"

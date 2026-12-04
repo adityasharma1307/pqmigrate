@@ -12,6 +12,7 @@ from pqmigrate.scan.bindings import (
     is_crypto_require,
     java_bindings,
     javascript_bindings,
+    rust_bindings,
 )
 from pqmigrate.scan.python import MAX_PYTHON_BYTES, MAX_PYTHON_LINE_BYTES, calls
 from pqmigrate.scan.result import SourceSkipped
@@ -35,22 +36,30 @@ _LANGUAGES = {
     ".cc": "c",
     ".cpp": "c",
     ".hpp": "c",
+    ".cxx": "c",
+    ".hh": "c",
+    ".hxx": "c",
+    ".rs": "rust",
 }
+# A C or C++ file is only matched when it includes a crypto library header, so a project's
+# own function with the same name as an OpenSSL call is not reported.
+_C_HEADERS = ("openssl/", "oqs/", "sodium", "wolfssl/", "mbedtls/", "psa/crypto")
+# A name before a call means a declaration or definition (`int RSA_sign(...)`), not a call.
+_C_CALL_AFTER = frozenset({"return", "else", "do", "case", "sizeof", "co_return", "co_await"})
 _WEB_PREFIXES = ("globalThis.crypto.", "node.crypto.webcrypto.")
 _OBJECT_END = {"(", "[", "{"}
 
 
-def _liboqs_header(tokens: list[Token]) -> bool:
+def _crypto_header(tokens: list[Token]) -> bool:
     for i, token in enumerate(tokens[:-2]):
         if token.text != "#" or tokens[i + 1].text != "include":
             continue
         header = tokens[i + 2]
-        if header.literal in {"oqs/oqs.h", "oqs/sig.h", "oqs/kem.h"}:
+        name = header.literal
+        if name is None and header.text == "<":
+            name = "".join(part.text for part in tokens[i + 3 : i + 19]).partition(">")[0]
+        if name and name.startswith(_C_HEADERS):
             return True
-        if header.text == "<" and i + 8 < len(tokens):
-            name = "".join(part.text for part in tokens[i + 3 : i + 9])
-            if name in {"oqs/oqs.h>", "oqs/sig.h>", "oqs/kem.h>"}:
-                return True
     return False
 
 
@@ -138,15 +147,76 @@ def _resolved(
     return symbol, end
 
 
+def _rust_findings(
+    tokens: list[Token], path: str, matches: dict[str, list[Match]]
+) -> Iterator[Finding]:
+    names, shadowed, in_use = rust_bindings(tokens)
+    count = len(tokens)
+    for index, token in enumerate(tokens):
+        if token.kind != "name" or index in in_use:
+            continue
+        previous = tokens[index - 1].text if index else ""
+        if previous in {"::", ".", "fn", "struct", "enum", "trait", "mod", "type", "'"}:
+            continue
+        parts = [token.text]
+        end = index + 1
+        while end + 1 < count and tokens[end].text == "::" and len(parts) < 12:
+            if tokens[end + 1].text == "<":
+                # A turbofish, as in SigningKey::<MlDsa65>::generate(); the path goes on after it.
+                after = _skip_generics(tokens, end + 1)
+                if after == end + 1 or after + 1 >= count or tokens[after].text != "::":
+                    break
+                end = after
+                continue
+            if tokens[end + 1].kind != "name":
+                break
+            parts.append(tokens[end + 1].text)
+            end += 2
+        root = parts[0]
+        if root in names:
+            target = names[root]
+            if target is None:
+                continue
+            parts = target.split("::") + parts[1:]
+        elif root in shadowed:
+            continue
+        symbol = "::".join(parts)
+        if symbol not in matches:
+            continue
+        if end + 1 < count and tokens[end].text == "::" and tokens[end + 1].text == "<":
+            end = _skip_generics(tokens, end + 1)
+        is_call = end < count and tokens[end].text == "("
+        for match in matches[symbol]:
+            if match.member or is_call:
+                yield match.rule.finding(
+                    path, token.line, token.position, "source", confidence="medium"
+                )
+
+
+def _skip_generics(tokens: list[Token], index: int) -> int:
+    depth = 0
+    for i in range(index, min(index + 64, len(tokens))):
+        if tokens[i].text == "<":
+            depth += 1
+        elif tokens[i].text == ">":
+            depth -= 1
+            if not depth:
+                return i + 1
+    return index
+
+
 def _token_findings(
     text: str, language: str, path: str, matches: dict[str, list[Match]]
 ) -> Iterator[Finding]:
     tokens = tokenize(text, language)
+    if language == "rust":
+        yield from _rust_findings(tokens, path, matches)
+        return
     if language == "javascript":
         scopes, aliases = javascript_bindings(tokens), {}
     else:
         scopes = None
-        if language == "c" and not _liboqs_header(tokens):
+        if language == "c" and not _crypto_header(tokens):
             return
         aliases = (
             go_bindings(tokens)
@@ -158,6 +228,13 @@ def _token_findings(
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
+            continue
+        if (
+            language == "c"
+            and index
+            and tokens[index - 1].kind == "name"
+            and tokens[index - 1].text not in _C_CALL_AFTER
+        ):
             continue
         resolve = aliases.get if scopes is None else scopes[index].resolve
         symbol, end = _resolved(tokens, index, language, resolve)
@@ -184,7 +261,14 @@ def _token_findings(
 def source_hints(rules: RuleTable) -> dict[str, re.Pattern[bytes]]:
     return {
         language: re.compile(
-            b"|".join(sorted({re.escape(symbol.rsplit(".", 1)[-1].encode()) for symbol in symbols}))
+            b"|".join(
+                sorted(
+                    {
+                        re.escape(symbol.rsplit("::", 1)[-1].rsplit(".", 1)[-1].encode())
+                        for symbol in symbols
+                    }
+                )
+            )
         )
         for language, symbols in rules.code.items()
     }
@@ -195,7 +279,7 @@ def detect_source(
 ) -> Iterator[Finding]:
     stem, _, extension = path.rsplit("/", 1)[-1].rpartition(".")
     language = _LANGUAGES.get("." + extension.lower()) if stem else None
-    if language is None or b"\0" in data:
+    if language is None or language not in hints or b"\0" in data:
         return
     if language == "python":
         if len(data) > MAX_PYTHON_BYTES:
