@@ -47,6 +47,9 @@ class PythonCall(NamedTuple):
     # True when there is a first argument and it is not a string literal in the call itself
     # (a variable, attribute or expression), so the algorithm is not statically known.
     dynamic_argument: bool = False
+    # Name of the method this call is a direct argument of (`key.sign(x, padding.PSS())`
+    # gives "sign" for the PSS call), or "".
+    enclosing: str = ""
 
 
 _IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError"})
@@ -209,6 +212,7 @@ def _calls(source: str) -> Iterator[PythonCall]:
     )
     pending: list[tuple[ast.AST, _Scope]] = [(tree, _Scope())]
     visited_calls: list[tuple[ast.Call, _Scope]] = []
+    enclosing: dict[int, str] = {}
     stores = indirect.stores
     while pending:
         node, scope = pending.pop()
@@ -217,6 +221,14 @@ def _calls(source: str) -> Iterator[PythonCall]:
             _record_binding(node, scope, stores, ignored)
         elif kind is ast.Call:
             visited_calls.append((node, scope))  # type: ignore[arg-type]
+            if isinstance(node.func, ast.Attribute):  # type: ignore[attr-defined]
+                method = node.func.attr  # type: ignore[attr-defined]
+                for argument in (
+                    *node.args,  # type: ignore[attr-defined]
+                    *(item.value for item in node.keywords),  # type: ignore[attr-defined]
+                ):
+                    if type(argument) is ast.Call:
+                        enclosing[id(argument)] = method
         if kind in _SCOPE_NODES:
             pending.extend(_scoped_children(node, scope))
             continue
@@ -241,11 +253,18 @@ def _calls(source: str) -> Iterator[PythonCall]:
                 (literal,) if literal is not None else (),
                 inferred,
                 _dynamic(node),
+                enclosing.get(id(node), ""),
             )
         elif (traced := indirect.calls.get(id(node))) is not None:
             symbol, literals = traced
             literals = tuple(value for value in literals if len(value) <= 128)
             dynamic = _dynamic(node)
             yield PythonCall(
-                symbol, node.lineno, node.col_offset, () if dynamic else literals, True, dynamic
+                symbol,
+                node.lineno,
+                node.col_offset,
+                () if dynamic else literals,
+                True,
+                dynamic,
+                enclosing.get(id(node), ""),
             )

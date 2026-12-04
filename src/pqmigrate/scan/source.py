@@ -301,6 +301,8 @@ def detect_source(
     if language == "python":
         for call in calls(text):
             for match in matches.get(call.symbol, ()):
+                if match.within is not None and not match.within.fullmatch(call.enclosing):
+                    continue
                 if match.dynamic_argument:
                     if not call.dynamic_argument:
                         continue

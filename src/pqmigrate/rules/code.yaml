@@ -21,7 +21,12 @@
   matches:
     rust: [rsa::pkcs1v15::SigningKey::new, rsa::pkcs1v15::SigningKey::random, rsa::pkcs1v15::VerifyingKey::new, rsa::Pkcs1v15Sign::new, rsa::pkcs1v15::Pkcs1v15Sign::new, rsa::Pss::new, rsa::pss::Pss::new]
     c: [RSA_sign, RSA_verify, wc_RsaSSL_Sign, wc_RsaSSL_Verify, mbedtls_rsa_pkcs1_sign, mbedtls_rsa_pkcs1_verify]
-    python: [Crypto.Signature.pkcs1_15.new, Crypto.Signature.pss.new, cryptography.hazmat.primitives.asymmetric.padding.PSS]
+    python:
+      - Crypto.Signature.pkcs1_15.new
+      - Crypto.Signature.pss.new
+      - cryptography.hazmat.primitives.asymmetric.padding.PSS
+      # PKCS#1 v1.5 padding passed straight to a sign or verify call is an RSA signature.
+      - {symbols: [cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15], within: '(?:sign|verify)'}
     javascript:
       - {symbols: [node.crypto.createSign, node.crypto.createVerify], argument: '(?i:RSA-(?:SHA(?:1|224|256|384|512)|MD5))'}
       - symbols: &webcrypto
@@ -42,9 +47,11 @@
   family: key
   profile: inspect
   matches:
-    # PKCS#1 v1.5 padding is used for both RSA signatures and RSA encryption; the call
-    # alone does not say which, so it is reported as RSA in use with the purpose unknown.
-    python: [cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15]
+    # PKCS#1 v1.5 padding is used for both RSA signatures and RSA encryption. Passed
+    # straight to sign/verify or encrypt/decrypt it is reported by those rules; anywhere
+    # else (for example stored in a variable first) the purpose is unknown.
+    python:
+      - {symbols: [cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15], within: '(?!(?:sign|verify|encrypt|decrypt)$).*'}
 - id: source.rsa.encryption
   algorithm: RSA
   family: cipher
@@ -54,7 +61,11 @@
       - {symbols: [rsa::Oaep::new, rsa::oaep::Oaep::new]}
       - {symbols: [rsa::Pkcs1v15Encrypt, rsa::pkcs1v15::Pkcs1v15Encrypt], member: true}
     c: [RSA_public_encrypt, RSA_private_decrypt, wc_RsaPublicEncrypt, wc_RsaPrivateDecrypt, mbedtls_rsa_pkcs1_encrypt, mbedtls_rsa_pkcs1_decrypt]
-    python: [Crypto.Cipher.PKCS1_OAEP.new, Crypto.Cipher.PKCS1_v1_5.new, cryptography.hazmat.primitives.asymmetric.padding.OAEP]
+    python:
+      - Crypto.Cipher.PKCS1_OAEP.new
+      - Crypto.Cipher.PKCS1_v1_5.new
+      - cryptography.hazmat.primitives.asymmetric.padding.OAEP
+      - {symbols: [cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15], within: '(?:encrypt|decrypt)'}
     javascript:
       - {symbols: *webcrypto, argument: '(?i:RSA-OAEP)'}
     go: [crypto/rsa.EncryptOAEP, crypto/rsa.DecryptOAEP, crypto/rsa.EncryptPKCS1v15, crypto/rsa.DecryptPKCS1v15, crypto/rsa.DecryptPKCS1v15SessionKey]
