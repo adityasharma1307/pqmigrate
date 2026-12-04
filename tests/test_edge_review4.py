@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from click.testing import CliRunner
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 from pqmigrate.cli import cli
 from pqmigrate.report import render_json, render_text
@@ -22,6 +24,14 @@ OAEP = (
     "from cryptography.hazmat.primitives.asymmetric import padding\n"
     "padding.OAEP(mgf=None, algorithm=None, label=None)\n"
 )
+
+
+def pem_private_key() -> bytes:
+    return ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
 
 
 class TemporaryRoot(unittest.TestCase):
@@ -194,6 +204,59 @@ class OutputDotDotTests(TemporaryRoot):
         result = CliRunner().invoke(cli, ["scan", "tree", "--output", "out.txt"])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertTrue((self.root / "out.txt").is_file())
+
+
+class TestNamedKeyFileTests(TemporaryRoot):
+    """E32: file-name test rules apply to source files only, and the downgrade count is
+    shown in HTML and CBOM metadata too."""
+
+    def test_key_files_named_like_tests_outside_test_dirs_stay_product(self):
+        for name in ("deploy/test_server.key", "deploy/server.spec.crt", "deploy/x.test.pem"):
+            self.write(name, pem_private_key())
+        report = scan_report(self.root)
+        self.assertEqual(
+            {(item.path_kind, item.severity) for item in report.findings}, {("product", "medium")}
+        )
+        self.assertEqual(report.downgraded_in_tests, 0)
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "low"])
+        self.assertEqual(result.exit_code, 1)
+
+    def test_a_key_in_a_test_source_file_or_test_dir_is_still_lowered(self):
+        key = pem_private_key().decode()
+        self.write("src/test_keys.py", f'KEY = """\n{key}"""\n')
+        self.write("tests/server.key", pem_private_key())
+        report = scan_report(self.root)
+        self.assertEqual({item.severity for item in report.findings}, {"info"})
+        self.assertEqual(report.downgraded_in_tests, 2)
+        html = render_html(report)
+        self.assertIn(
+            "2 static test keys or certificates under tests or fixtures lowered to info", html
+        )
+        properties = {
+            row["name"]: row["value"]
+            for row in json.loads(render_cbom(report))["metadata"]["properties"]
+        }
+        self.assertEqual(properties["pqmigrate:downgraded_in_tests"], "2")
+
+    def test_ingest_recomputes_the_count_and_ignores_the_metadata(self):
+        self.write("tree/deploy/test_server.key", pem_private_key())
+        self.write("tree/tests/server.key", pem_private_key())
+        document = json.loads(render_cbom(scan_report(self.root / "tree")))
+        for row in document["metadata"]["properties"]:
+            if row["name"] == "pqmigrate:downgraded_in_tests":
+                row["value"] = "999"
+        cbom = self.write("forged.cdx.json", json.dumps(document))
+        empty = self.root / "empty"
+        empty.mkdir()
+        result = CliRunner().invoke(
+            cli, ["scan", str(empty), "--ingest", str(cbom), "--format", "json"]
+        )
+        report = json.loads(result.output)
+        self.assertEqual(report["summary"]["downgraded_in_tests"], 1)
+        severities = {item["location"]["path"]: item["severity"] for item in report["findings"]}
+        self.assertEqual(
+            severities, {"deploy/test_server.key": "medium", "tests/server.key": "info"}
+        )
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from pqmigrate.report import (
     MAX_TEXT_SKIPS,
     _citations,
     coverage_note_line,
+    downgraded_text,
     findings_not_shown_line,
     not_shown_line,
     reason_text,
@@ -142,6 +143,9 @@ def render_html(result: ScanResult) -> str:
                 if result.findings_not_shown
                 else None,
                 not_shown_line(result.ingest_not_shown) if result.ingest_not_shown else None,
+                downgraded_text(result.downgraded_in_tests).capitalize() + "."
+                if result.downgraded_in_tests
+                else None,
             )
             if line is not None
         ),

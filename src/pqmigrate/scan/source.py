@@ -41,6 +41,7 @@ _LANGUAGES = {
     ".hxx": "c",
     ".rs": "rust",
 }
+SOURCE_SUFFIXES = frozenset(_LANGUAGES)
 # A C or C++ file is only matched when it includes a crypto library header, so a project's
 # own function with the same name as an OpenSSL call is not reported.
 _C_HEADERS = ("openssl/", "oqs/", "sodium", "wolfssl/", "mbedtls/", "psa/crypto")

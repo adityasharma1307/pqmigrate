@@ -111,6 +111,10 @@ def build_cbom(result: ScanResult) -> dict:
                     for path, reason in result.skipped_paths
                 ),
                 # Disclosure only: never read back by --ingest.
+                {
+                    "name": "pqmigrate:downgraded_in_tests",
+                    "value": str(result.downgraded_in_tests),
+                },
                 {"name": "pqmigrate:findings_not_shown", "value": str(result.not_shown_total)},
                 *(
                     {"name": f"pqmigrate:not_shown:{severity}", "value": str(count)}

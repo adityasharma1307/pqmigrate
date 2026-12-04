@@ -21,7 +21,7 @@ from pqmigrate.scan.result import (
     SourceSkipped,
 )
 from pqmigrate.scan.signatures import detect_signatures
-from pqmigrate.scan.source import FindingBudget, detect_source, source_hints
+from pqmigrate.scan.source import SOURCE_SUFFIXES, FindingBudget, detect_source, source_hints
 from pqmigrate.scan.walker import walk
 
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
@@ -32,9 +32,14 @@ def _path_kind(parts: tuple[str, ...]) -> PathKind:
     parent, name = set(parts[:-1]), parts[-1]
     if parent & _FIXTURE_DIRS:
         return "fixture"
+    if parent & _TEST_DIRS:
+        return "test"
+    # File-name conventions (test_x.py, x.spec.ts) mark test code only: a key or
+    # certificate file such as deploy/test_server.key outside a test directory is product.
+    if "." + name.rpartition(".")[2] not in SOURCE_SUFFIXES:
+        return "product"
     if (
-        parent & _TEST_DIRS
-        or name.startswith("test_")
+        name.startswith("test_")
         or name.endswith(("_test.go", "_test.py", "test.java", "tests.java"))
         or ".test." in name
         or ".spec." in name
