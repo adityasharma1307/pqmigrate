@@ -164,6 +164,28 @@ def _js_regions(tokens: list[Token]) -> tuple[dict[int, int], dict[int, tuple[in
     return pairs, functions
 
 
+_WEB_CRYPTO_OBJECTS = frozenset({"webcrypto", "globalThis.crypto", "node.crypto.webcrypto"})
+
+
+def _web_crypto_source(tokens: list[Token], index: int, scope: "_LexicalScope") -> str | None:
+    """`= <expr>` at index where expr is exactly the Web Crypto object; its resolved name."""
+    if index + 1 >= len(tokens) or tokens[index].text != "=" or tokens[index + 1].kind != "name":
+        return None
+    symbol, end = dotted(tokens, index + 1)
+    if (
+        end < len(tokens)
+        and tokens[end].text not in {";", ","}
+        and (tokens[end].line == tokens[end - 1].line)
+    ):
+        return None
+    root, separator, rest = symbol.partition(".")
+    target = scope.resolve(root)
+    if not target:
+        return None
+    resolved = target + separator + rest
+    return resolved if resolved in _WEB_CRYPTO_OBJECTS else None
+
+
 def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
     builtins = _LexicalScope(
         None,
@@ -211,6 +233,10 @@ def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
                 _bind(binding.names, "require", "")
             if end < len(tokens) and tokens[end].text == "=" and is_crypto_require(tokens, end + 1):
                 pending_requires.append((scope, binding, members))
+            elif (web := _web_crypto_source(tokens, end, scope)) and tokens[i + 1].text == "{":
+                # const { subtle } = globalThis.crypto (or window/self.crypto, crypto)
+                for name, member in members.items():
+                    _bind(binding.names, name, f"{web}.{member}" if member else "")
             else:
                 for name in members:
                     _bind(binding.names, name, "")
@@ -284,3 +310,98 @@ def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[
     for name in declared:
         names[name] = ""
     return names
+
+
+_RUST_LOCAL_ROOTS = frozenset({"crate", "self", "super", "Self"})
+_RUST_ITEMS = frozenset(
+    {"mod", "struct", "enum", "trait", "type", "fn", "union", "static", "const"}
+)
+
+
+_MAX_USE_DEPTH = 16
+
+
+def _rust_use_tree(
+    tokens: list[Token],
+    index: int,
+    prefix: list[str],
+    names: dict[str, str | None],
+    depth: int = 0,
+) -> int:
+    """Parse one `use` tree starting at index; bind its names. Returns the next index.
+    Nesting deeper than _MAX_USE_DEPTH is not bound (the caller skips to the `;`)."""
+    if depth > _MAX_USE_DEPTH:
+        return index
+    path = list(prefix)
+    while index < len(tokens):
+        token = tokens[index]
+        if token.text == "::":
+            index += 1
+            continue
+        if token.text == "{":
+            index += 1
+            while index < len(tokens) and tokens[index].text not in {"}", ";"}:
+                if tokens[index].text == ",":
+                    index += 1
+                    continue
+                before = index
+                index = _rust_use_tree(tokens, index, path, names, depth + 1)
+                if index == before:
+                    index += 1
+            return index + 1 if index < len(tokens) and tokens[index].text == "}" else index
+        if token.text == "*" or token.kind != "name":
+            return index + (token.text == "*")
+        path.append(token.text)
+        index += 1
+        if index < len(tokens) and tokens[index].text == "::":
+            continue
+        alias = path[-1]
+        if path[-1] == "self":
+            path.pop()
+            alias = path[-1] if path else "self"
+        if index + 1 < len(tokens) and tokens[index].text == "as":
+            alias = tokens[index + 1].text
+            index += 2
+        if alias != "_" and path:
+            target = None if path[0] in _RUST_LOCAL_ROOTS else "::".join(path)
+            if names.get(alias, target) != target:
+                target = None
+            names[alias] = target
+        return index
+    return index
+
+
+def rust_bindings(tokens: list[Token]) -> tuple[dict[str, str | None], set[str], set[int]]:
+    """`use` aliases (None for local or conflicting ones), names declared in the file that
+    can shadow a crate name, and the token indexes inside `use` declarations."""
+    names: dict[str, str | None] = {}
+    shadowed: set[str] = set()
+    in_use: set[int] = set()
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        previous = tokens[index - 1].text if index else ""
+        if token.text == "use" and previous in {"", ";", "}", "{", "pub", ")", "]"}:
+            start = index
+            index = _rust_use_tree(tokens, index + 1, [], names)
+            while index < len(tokens) and tokens[index].text != ";":
+                index += 1
+            in_use.update(range(start, index + 1))
+        elif (
+            token.text == "extern" and index + 2 < len(tokens) and tokens[index + 1].text == "crate"
+        ):
+            crate = tokens[index + 2].text
+            alias = crate
+            if index + 4 < len(tokens) and tokens[index + 3].text == "as":
+                alias = tokens[index + 4].text
+            names[alias] = crate
+            in_use.update(range(index, index + 5))
+        elif (
+            token.text in _RUST_ITEMS
+            and index + 1 < len(tokens)
+            and tokens[index + 1].kind == "name"
+            and previous != "::"
+        ):
+            shadowed.add(tokens[index + 1].text)
+        index += 1
+    return names, shadowed, in_use

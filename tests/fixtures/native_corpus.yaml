@@ -1,0 +1,377 @@
+# Rust and C/C++ cases (CTO Cut 3, M3). Each case is scanned alone. Benign cases are honest
+# look-alikes: none of them uses cryptography.
+rust:
+  positive:
+    - id: rust-rsa-private-key-new
+      path: src/keys.rs
+      content: |
+        use rsa::RsaPrivateKey;
+        fn make(rng: &mut impl rand_core::CryptoRng) -> RsaPrivateKey {
+            RsaPrivateKey::new(rng, 2048).expect("key")
+        }
+      findings: [{rule_id: source.rsa.key, line: 3}]
+    - id: rust-rsa-qualified-pkcs1v15-signing
+      path: src/sign.rs
+      content: |
+        fn signer(key: rsa::RsaPrivateKey) -> rsa::pkcs1v15::SigningKey<sha2::Sha256> {
+            rsa::pkcs1v15::SigningKey::new(key)
+        }
+      findings: [{rule_id: source.rsa.signature, line: 2}]
+    - id: rust-rsa-oaep-encryption-grouped-use
+      path: src/encrypt.rs
+      content: |
+        use rsa::{Oaep, RsaPublicKey};
+        fn seal(key: &RsaPublicKey, data: &[u8]) {
+            let padding = Oaep::new::<sha2::Sha256>();
+            let _ = (key, data, padding);
+        }
+      findings: [{rule_id: source.rsa.encryption, line: 3}]
+    - id: rust-p256-ecdsa-signing-key
+      path: src/ecdsa.rs
+      content: |
+        use p256::ecdsa::{SigningKey, Signature, signature::Signer};
+        fn sign(msg: &[u8]) -> Signature {
+            let key = SigningKey::random(&mut rand_core::OsRng);
+            key.sign(msg)
+        }
+      findings: [{rule_id: source.ecdsa, line: 3}]
+    - id: rust-k256-alias-ecdh
+      path: src/ecdh.rs
+      content: |
+        use k256::ecdh as kx;
+        fn agree() {
+            let secret = kx::EphemeralSecret::random(&mut rand_core::OsRng);
+            drop(secret);
+        }
+      findings: [{rule_id: source.ecdh, line: 3}]
+    - id: rust-ed25519-dalek-generate
+      path: src/ed.rs
+      content: |
+        use ed25519_dalek::SigningKey;
+        pub fn key<'a>(rng: &'a mut rand_core::OsRng) -> SigningKey {
+            SigningKey::generate(rng)
+        }
+      findings: [{rule_id: source.ed25519, line: 3}]
+    - id: rust-x25519-dalek-ephemeral
+      path: src/x.rs
+      content: |
+        use x25519_dalek::{EphemeralSecret, PublicKey};
+        fn start() -> PublicKey {
+            let secret = EphemeralSecret::random_from_rng(rand_core::OsRng);
+            PublicKey::from(&secret)
+        }
+      findings: [{rule_id: source.x25519, line: 3}]
+    - id: rust-rustls-classical-kx-group
+      path: src/tls.rs
+      content: |
+        use rustls::crypto::ring::kx_group;
+        static GROUPS: &[&dyn rustls::crypto::SupportedKxGroup] = &[kx_group::X25519];
+      findings: [{rule_id: source.x25519, line: 2}]
+    - id: rust-rustls-hybrid-kx-group
+      path: src/tls.rs
+      content: |
+        use rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768;
+        static GROUPS: &[&dyn rustls::crypto::SupportedKxGroup] = &[X25519MLKEM768];
+      findings: [{rule_id: source.x25519-ml-kem, line: 2, quantum_status: hybrid}]
+    - id: rust-openssl-crate-rsa-generate
+      path: src/ossl.rs
+      content: |
+        use openssl::rsa::Rsa;
+        fn make() { let key = Rsa::generate(3072).unwrap(); drop(key); }
+      findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: rust-openssl-crate-ec-key
+      path: src/ossl.rs
+      content: |
+        use openssl::{ec::{EcGroup, EcKey}, nid::Nid};
+        fn make() {
+            let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+            let key = EcKey::generate(&group).unwrap();
+            drop(key);
+        }
+      findings: [{rule_id: source.ec.key, line: 4}]
+    - id: rust-ml-kem-crate
+      path: src/kem.rs
+      content: |
+        use ml_kem::MlKem768;
+        fn make() { let (dk, ek) = MlKem768::generate_keypair(); drop((dk, ek)); }
+      findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+    - id: rust-ml-dsa-crate-turbofish
+      path: src/dsa.rs
+      content: |
+        use ml_dsa::{MlDsa65, SigningKey};
+        fn make() { let sk = SigningKey::<MlDsa65>::generate(); drop(sk); }
+      findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+    - id: rust-pqcrypto-mlkem
+      path: src/pq.rs
+      content: |
+        use pqcrypto_mlkem::mlkem1024;
+        fn make() { let (pk, sk) = mlkem1024::keypair(); drop((pk, sk)); }
+      findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+    - id: rust-oqs-crate-ml-dsa
+      path: src/oqs.rs
+      content: |
+        use oqs::sig::{Algorithm, Sig};
+        fn make() -> Sig { Sig::new(Algorithm::MlDsa87).unwrap() }
+      findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  benign:
+    - id: rust-local-module-named-rsa
+      path: src/lib.rs
+      content: |
+        mod rsa {
+            pub struct RsaPrivateKey;
+            impl RsaPrivateKey { pub fn new() -> Self { RsaPrivateKey } }
+        }
+        fn make() { let _ = rsa::RsaPrivateKey::new(); }
+      findings: []
+    - id: rust-crate-local-path
+      path: src/lib.rs
+      content: |
+        use crate::x25519_dalek::EphemeralSecret;
+        fn make() { EphemeralSecret::random(); }
+      findings: []
+    - id: rust-string-mentions-api
+      path: src/docs.rs
+      content: |
+        const HELP: &str = "call rsa::RsaPrivateKey::new(rng, 2048)
+        or ed25519_dalek::SigningKey::generate(rng)";
+        fn help() -> &'static str { HELP }
+      findings: []
+    - id: rust-raw-string-mentions-api
+      path: src/docs.rs
+      content: |
+        const HELP: &str = r#"x25519_dalek::x25519(a, b) and "p256::ecdh::diffie_hellman(x)""#;
+      findings: []
+    - id: rust-comment-mentions-api
+      path: src/notes.rs
+      content: |
+        // ml_kem::MlKem768::generate_keypair() is planned for a later release.
+        /* openssl::rsa::Rsa::generate(2048) */
+        fn plan() {}
+      findings: []
+    - id: rust-own-struct-signing-key
+      path: src/forms.rs
+      content: |
+        struct SigningKey { label: String }
+        impl SigningKey { fn generate(label: &str) -> Self { SigningKey { label: label.into() } } }
+        fn form() { let _ = SigningKey::generate("approve"); }
+      findings: []
+    - id: rust-lifetimes-and-chars
+      path: src/parse.rs
+      content: |
+        fn first<'a>(s: &'a str) -> char { s.chars().next().unwrap_or('r') }
+        fn quote() -> char { '\'' }
+      findings: []
+    - id: rust-use-only-no-call
+      path: src/types.rs
+      content: |
+        use std::collections::HashMap;
+        use serde::Deserialize;
+        #[derive(Deserialize)]
+        struct Config { keys: HashMap<String, String> }
+      findings: []
+    - id: rust-hash-map-named-kx-group
+      path: src/menu.rs
+      content: |
+        mod kx_group { pub const X25519: &str = "table 25519"; }
+        fn table() -> &'static str { kx_group::X25519 }
+      findings: []
+    - id: rust-function-named-like-api
+      path: src/math.rs
+      content: |
+        fn x25519(a: u32, b: u32) -> u32 { a.wrapping_mul(b) }
+        fn diffie_hellman(level: u8) -> u8 { level + 1 }
+        fn run() { let _ = (x25519(2, 3), diffie_hellman(4)); }
+      findings: []
+    - id: rust-unrelated-generate-calls
+      path: src/ids.rs
+      content: |
+        use uuid::Uuid;
+        fn id() -> Uuid { Uuid::new_v4() }
+        fn keypair() -> (u8, u8) { (1, 2) }
+      findings: []
+    - id: rust-macro-text
+      path: src/log.rs
+      content: |
+        fn log() { println!("rsa::RsaPrivateKey::new is not used here"); }
+      findings: []
+c:
+  positive:
+    - id: c-openssl-rsa-generate-key-ex
+      path: keygen.c
+      content: |
+        #include <openssl/rsa.h>
+        int make(RSA *rsa, BIGNUM *e) {
+            return RSA_generate_key_ex(rsa, 2048, e, NULL);
+        }
+      findings: [{rule_id: source.rsa.key, line: 3}]
+    - id: c-openssl-evp-pkey-rsa
+      path: keygen.c
+      content: |
+        #include <openssl/evp.h>
+        EVP_PKEY_CTX *ctx(void) { return EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL); }
+      findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: c-openssl-ec-key-by-curve
+      path: ec.c
+      content: |
+        #include <openssl/ec.h>
+        #include <openssl/obj_mac.h>
+        EC_KEY *make(void) {
+            EC_KEY *key = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
+            return key;
+        }
+      findings: [{rule_id: source.ec.key, line: 4}]
+    - id: c-openssl-ecdsa-sign
+      path: sign.c
+      content: |
+        #include <openssl/ecdsa.h>
+        int sign(const unsigned char *d, int n, unsigned char *s, unsigned int *l, EC_KEY *k) {
+            return ECDSA_sign(0, d, n, s, l, k);
+        }
+      findings: [{rule_id: source.ecdsa, line: 3}]
+    - id: c-openssl-dh-generate-key
+      path: dh.c
+      content: |
+        #include <openssl/dh.h>
+        int agree(DH *dh) { return DH_generate_key(dh); }
+      findings: [{rule_id: source.dh, line: 2}]
+    - id: cpp-openssl-x25519-by-name
+      path: kx.cpp
+      content: |
+        #include "openssl/evp.h"
+        EVP_PKEY *make() { return EVP_PKEY_Q_keygen(nullptr, nullptr, "X25519"); }
+      findings: [{rule_id: source.x25519, line: 2}]
+    - id: c-libsodium-ed25519
+      path: sodium_sign.c
+      content: |
+        #include <sodium.h>
+        void make(unsigned char *pk, unsigned char *sk) { crypto_sign_ed25519_keypair(pk, sk); }
+      findings: [{rule_id: source.ed25519, line: 2}]
+    - id: c-libsodium-kx
+      path: sodium_kx.c
+      content: |
+        #include <sodium.h>
+        void make(unsigned char *pk, unsigned char *sk) {
+            crypto_kx_keypair(pk, sk);
+        }
+      findings: [{rule_id: source.x25519, line: 3}]
+    - id: c-wolfssl-rsa
+      path: wolf.c
+      content: |
+        #include <wolfssl/wolfcrypt/rsa.h>
+        int make(RsaKey *key, WC_RNG *rng) { return wc_MakeRsaKey(key, 2048, 65537, rng); }
+      findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: c-wolfssl-curve25519
+      path: wolf.c
+      content: |
+        #include <wolfssl/wolfcrypt/curve25519.h>
+        int make(curve25519_key *key, WC_RNG *rng) { return wc_curve25519_make_key(rng, 32, key); }
+      findings: [{rule_id: source.x25519, line: 2}]
+    - id: c-mbedtls-ecdsa
+      path: mbed.c
+      content: |
+        #include "mbedtls/ecdsa.h"
+        int make(mbedtls_ecdsa_context *ctx, int (*rng)(void *, unsigned char *, size_t), void *p) {
+            return mbedtls_ecdsa_genkey(ctx, MBEDTLS_ECP_DP_SECP256R1, rng, p);
+        }
+      findings: [{rule_id: source.ecdsa, line: 3}]
+    - id: c-mbedtls-rsa
+      path: mbed.c
+      content: |
+        #include <mbedtls/rsa.h>
+        int make(mbedtls_rsa_context *ctx, int (*rng)(void *, unsigned char *, size_t), void *p) {
+            return mbedtls_rsa_gen_key(ctx, rng, p, 3072, 65537);
+        }
+      findings: [{rule_id: source.rsa.key, line: 3}]
+    - id: c-liboqs-ml-kem-keypair
+      path: pq.c
+      content: |
+        #include <oqs/oqs.h>
+        OQS_STATUS make(uint8_t *pk, uint8_t *sk) { return OQS_KEM_ml_kem_768_keypair(pk, sk); }
+      findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+    - id: c-openssl35-ml-kem
+      path: pq.c
+      content: |
+        #include <openssl/evp.h>
+        EVP_PKEY *make(void) { return EVP_PKEY_Q_keygen(NULL, NULL, "ML-KEM-768"); }
+      findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+    - id: cpp-openssl35-ml-dsa
+      path: pq.cc
+      content: |
+        #include <openssl/evp.h>
+        EVP_PKEY_CTX *ctx() { return EVP_PKEY_CTX_new_from_name(nullptr, "ML-DSA-65", nullptr); }
+      findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  benign:
+    - id: c-own-function-without-crypto-header
+      path: util.c
+      content: |
+        #include <stdio.h>
+        int RSA_generate_key_ex(void) { return 0; }
+        int main(void) { return RSA_generate_key_ex(); }
+      findings: []
+    - id: c-declaration-not-call
+      path: shim.h
+      content: |
+        #include <openssl/opensslv.h>
+        int ECDSA_sign_wrapper_count;
+        int DH_generate_key_stub(void);
+      findings: []
+    - id: c-comment-mentions-api
+      path: notes.c
+      content: |
+        #include <openssl/evp.h>
+        /* EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL) was removed */
+        // crypto_kx_keypair(pk, sk);
+        int unused(void) { return 0; }
+      findings: []
+    - id: c-string-mentions-api
+      path: help.c
+      content: |
+        #include <openssl/crypto.h>
+        const char *help = "use RSA_generate_key_ex(rsa, 2048, e, NULL)";
+      findings: []
+    - id: c-macro-named-like-api
+      path: config.h
+      content: |
+        #define EC_CURVE_NAME_MAX 64
+        #define X25519_LABEL "x25519"
+        int curve_len(void) { return EC_CURVE_NAME_MAX; }
+      findings: []
+    - id: c-sodium-non-key-calls
+      path: rand.c
+      content: |
+        #include <sodium.h>
+        int start(void) { return sodium_init(); }
+        void zero(void *p, size_t n) { sodium_memzero(p, n); }
+      findings: []
+    - id: c-openssl-non-pkey-calls
+      path: version.c
+      content: |
+        #include <openssl/crypto.h>
+        const char *v(void) { return OpenSSL_version(OPENSSL_VERSION); }
+      findings: []
+    - id: c-evp-ctx-other-algorithm-argument
+      path: mac.c
+      content: |
+        #include <stdio.h>
+        int EVP_PKEY_CTX_new_id(int kind, void *e) { return kind; }
+        int use(void) { return EVP_PKEY_CTX_new_id(7, NULL); }
+      findings: []
+    - id: cpp-method-named-like-api
+      path: game.cpp
+      content: |
+        #include <vector>
+        struct Board { int DH_compute_key() { return 3; } };
+        int score(Board b) { return b.DH_compute_key(); }
+      findings: []
+    - id: c-test-header-lookalike
+      path: test.c
+      content: |
+        #include "testing/openssl_stub.h"
+        int run(void) { return crypto_sign_keypair(0, 0); }
+      findings: []
+    - id: c-wolfssl-name-in-printf
+      path: log.c
+      content: |
+        #include <stdio.h>
+        void log_it(void) { printf("wc_MakeRsaKey failed\n"); }
+      findings: []

@@ -46,6 +46,7 @@ def _crypto_properties(item: Finding) -> dict:
 
 def _properties(item: Finding) -> list[dict[str, str]]:
     values = {
+        "id": item.id,
         "rule_id": item.rule_id,
         "family": item.family,
         "severity": item.severity,
@@ -56,6 +57,8 @@ def _properties(item: Finding) -> list[dict[str, str]]:
         "lane": item.lane,
         "fix": item.fix,
         "certificate_signature_algorithm": item.certificate_signature_algorithm,
+        "key_size_bits": None if item.key_size_bits is None else str(item.key_size_bits),
+        "expires_at": item.expires_at,
     }
     properties = [
         {"name": f"pqmigrate:{key}", "value": value}

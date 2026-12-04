@@ -44,9 +44,52 @@ class PythonCall(NamedTuple):
     literals: tuple[str, ...]
     # True when the module was traced through a helper (scan/pyflow.py), not an import.
     inferred: bool = False
+    # True when there is a first argument and it is not a string literal in the call itself
+    # (a variable, attribute or expression), so the algorithm is not statically known.
+    dynamic_argument: bool = False
 
 
-def _record_binding(node: ast.AST, scope: _Scope, stores: dict[int, str]) -> None:
+_IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError"})
+
+
+def _import_fallbacks(tree: ast.AST) -> set[int]:
+    """ids of `name = None` stores in an `except ImportError:` whose `try:` imports name.
+
+    `try: from x import mod` / `except ImportError: mod = None` is an optional import, not
+    a rebinding, so the fallback must not hide the module from later calls.
+    """
+    ignored: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try):
+            continue
+        imported = {
+            item.asname or item.name.split(".", 1)[0]
+            for statement in node.body
+            if isinstance(statement, (ast.Import, ast.ImportFrom))
+            for item in statement.names
+        }
+        for handler in node.handlers:
+            kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+            if not all(isinstance(kind, ast.Name) and kind.id in _IMPORT_ERRORS for kind in kinds):
+                continue
+            for statement in handler.body:
+                if (
+                    isinstance(statement, ast.Assign)
+                    and isinstance(statement.value, ast.Constant)
+                    and statement.value.value is None
+                ):
+                    for target in statement.targets:
+                        if isinstance(target, ast.Name) and target.id in imported:
+                            ignored.add(id(target))
+    return ignored
+
+
+def _record_binding(
+    node: ast.AST,
+    scope: _Scope,
+    stores: dict[int, str],
+    ignored: frozenset[int] | set[int] = frozenset(),
+) -> None:
     if isinstance(node, ast.Import):
         for item in node.names:
             root = item.name.split(".", 1)[0]
@@ -57,7 +100,8 @@ def _record_binding(node: ast.AST, scope: _Scope, stores: dict[int, str]) -> Non
                 target = f"{node.module}.{item.name}" if not node.level and node.module else None
                 scope.bind(item.asname or item.name, target)
     elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-        scope.bind(node.id, stores.get(id(node)))
+        if id(node) not in ignored:
+            scope.bind(node.id, stores.get(id(node)))
     elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         scope.bind(node.name)
     elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar, ast.MatchMapping)):
@@ -125,6 +169,13 @@ def _check_statements(source: str) -> None:
                 raise SourceSkipped("python_complexity")
 
 
+def _dynamic(node: ast.Call) -> bool:
+    if not node.args:
+        return False
+    argument = node.args[0]
+    return not (isinstance(argument, ast.Constant) and isinstance(argument.value, str))
+
+
 def _calls(source: str) -> Iterator[PythonCall]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
@@ -132,11 +183,12 @@ def _calls(source: str) -> Iterator[PythonCall]:
         tree = ast.parse(source)
 
     indirect = analyse(tree)
+    ignored = _import_fallbacks(tree)
     pending: list[tuple[ast.AST, _Scope]] = [(tree, _Scope())]
     visited_calls: list[tuple[ast.Call, _Scope]] = []
     while pending:
         node, scope = pending.pop()
-        _record_binding(node, scope, indirect.stores)
+        _record_binding(node, scope, indirect.stores, ignored)
         if isinstance(node, ast.Call):
             visited_calls.append((node, scope))
         pending.extend(_scoped_children(node, scope))
@@ -152,8 +204,12 @@ def _calls(source: str) -> Iterator[PythonCall]:
                 node.col_offset,
                 (literal,) if literal is not None else (),
                 inferred,
+                _dynamic(node),
             )
         elif (traced := indirect.calls.get(id(node))) is not None:
             symbol, literals = traced
             literals = tuple(value for value in literals if len(value) <= 128)
-            yield PythonCall(symbol, node.lineno, node.col_offset, literals, True)
+            dynamic = _dynamic(node)
+            yield PythonCall(
+                symbol, node.lineno, node.col_offset, () if dynamic else literals, True, dynamic
+            )

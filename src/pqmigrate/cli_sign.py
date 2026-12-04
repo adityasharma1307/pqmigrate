@@ -7,15 +7,15 @@ qknot 2.0.0's documented `sign` and `verify` commands.
 
 It never runs `python -m qknot`: that puts the working directory on sys.path and would execute
 a planted `qknot/__main__.py`. Instead the script is found by absolute path, never inside the
-working directory or the artefact's directory (the directory beside the running interpreter is
-trusted), and it runs from an empty temporary directory with a scrubbed environment.
+working directory or the artefact's directory (the running interpreter's own bin directory, as
+invoked and not resolved, and its scripts directory are trusted), and it runs from an empty temporary directory with a scrubbed environment.
 Only the hybrid suites qknot ships are offered; there is no SLH-DSA signing backend.
 """
 
 import os
-import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 from pathlib import Path
 
@@ -49,6 +49,32 @@ _KEEP_ENV = (
 )
 
 
+# Console script names. On Windows only the .exe launcher pip writes is accepted: a .cmd or
+# .bat file would be run through cmd.exe, which re-parses the arguments (artefact names).
+EXECUTABLE_NAMES = ("qknot.exe",) if os.name == "nt" else ("qknot",)
+
+
+def _trusted_directories() -> list[Path]:
+    directories = [Path(os.path.abspath(sys.executable)).parent]
+    scripts = _scripts_directory()
+    if scripts is not None and scripts not in directories:
+        directories.append(scripts)
+    return directories
+
+
+def _scripts_directory() -> Path | None:
+    scripts = sysconfig.get_path("scripts")
+    return Path(os.path.abspath(scripts)) if scripts else None
+
+
+def _find(directory: Path) -> Path | None:
+    for name in EXECUTABLE_NAMES:
+        candidate = Path(os.path.abspath(directory / name))
+        if candidate.is_file() and (os.name == "nt" or os.access(candidate, os.X_OK)):
+            return candidate
+    return None
+
+
 def _inside(path: Path, directory: Path) -> bool:
     return path == directory or directory in path.parents
 
@@ -69,22 +95,27 @@ class QknotAdapter:
     def locate(self, artefact: Path | None = None) -> Path | None:
         """Absolute path of the qknot console script, or None.
 
-        Looks beside the running interpreter first (the environment pqmigrate was installed
-        into), then in absolute PATH entries. Relative and empty PATH entries, and any
-        directory inside the working directory or the artefact's directory, are ignored.
+        Looks first in the environment pqmigrate runs from: the directory of the
+        interpreter as invoked (not resolved, so a venv or pipx `bin/python` symlink to
+        /usr/bin still means the venv's `bin`) and the interpreter's scripts directory.
+        Then absolute PATH entries; relative and empty entries, and any directory inside the
+        working directory or the artefact's directory, are ignored.
         """
         untrusted = [Path.cwd().resolve()]
         if artefact is not None:
             untrusted.append(artefact.resolve().parent)
-        own = Path(sys.executable).resolve().parent
-        for directory in [own, *_absolute_path_entries()]:
-            found = shutil.which(self.command, path=str(directory))
+        own = _trusted_directories()
+        for directory in [*own, *_absolute_path_entries()]:
+            found = _find(directory)
             if found is None:
                 continue
-            resolved = Path(found).resolve()
-            if directory != own and any(_inside(resolved, bad) for bad in untrusted):
+            if directory not in own and any(
+                _inside(candidate, bad)
+                for candidate in (found, found.resolve())
+                for bad in untrusted
+            ):
                 continue
-            return resolved
+            return found
         return None
 
     def environment(self, executable: Path) -> dict[str, str]:

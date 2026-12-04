@@ -369,6 +369,84 @@ positive:
       OQS_KEM *exchange(void) { return OQS_KEM_new(OQS_KEM_alg_ml_kem_768); }
     findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
   - {id: encrypted-pkcs8, path: encrypted.key, asset: encrypted_private, findings: [{rule_id: asset.unknown.key, line: 1}]}
+  - id: cryptography-mlkem-generate
+    path: kem.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import mlkem
+      key = mlkem.MLKEM768PrivateKey.generate()
+    findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+  - id: cryptography-mlkem-optional-import
+    path: kem.py
+    content: |
+      try:
+          from cryptography.hazmat.primitives.asymmetric import mlkem
+      except ImportError:
+          mlkem = None
+      def make():
+          return mlkem.MLKEM1024PrivateKey.generate()
+    findings: [{rule_id: source.ml-kem, line: 6, quantum_status: pq_safe}]
+  - id: python-x25519-in-mlkem-hybrid
+    path: kex_hybrid.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import mlkem
+      from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+      def start():
+          classical = X25519PrivateKey.generate()
+          post_quantum = mlkem.MLKEM768PrivateKey.generate()
+          return classical, post_quantum
+    findings:
+      - {rule_id: source.x25519.hybrid-component, line: 4, quantum_status: hybrid}
+      - {rule_id: source.ml-kem, line: 5, quantum_status: pq_safe}
+  - id: python-oqs-variable-mechanism
+    path: signer.py
+    content: |
+      import oqs
+      def signer(mechanism):
+          return oqs.Signature(mechanism)
+    findings: [{rule_id: source.liboqs.dynamic-signature, line: 3, quantum_status: unknown}]
+  - id: python-ecdsa-hash-parameter
+    path: signer.py
+    content: |
+      from cryptography.hazmat.primitives import hashes
+      from cryptography.hazmat.primitives.asymmetric import ec
+      def sign(key, data):
+          digest = hashes.Hash(hashes.SHA256())
+          return key.sign(data, ec.ECDSA(hashes.SHA256()))
+    findings:
+      - {rule_id: source.sha256, line: 4}
+      - {rule_id: source.ecdsa, line: 5}
+  - id: pynacl-ed25519-signing
+    path: signer.py
+    content: |
+      import nacl.signing
+      key = nacl.signing.SigningKey.generate()
+    findings: [{rule_id: source.ed25519, line: 2}]
+  - id: pynacl-ed25519-verify-key
+    path: verifier.py
+    content: |
+      from nacl.signing import VerifyKey
+      def check(raw, message):
+          return VerifyKey(raw).verify(message)
+    findings: [{rule_id: source.ed25519, line: 3}]
+  - id: cryptography-rsa-pkcs1v15-verify
+    path: verify.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import padding
+      def check(key, signature, message, digest):
+          key.verify(signature, message, padding.PKCS1v15(), digest)
+    findings: [{rule_id: source.rsa.pkcs1v15, line: 3}]
+  - id: js-destructured-subtle
+    path: keys.js
+    content: |
+      const { subtle } = globalThis.crypto;
+      subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    findings: [{rule_id: source.ecdsa, line: 2}]
+  - id: js-destructured-subtle-renamed
+    path: keys.js
+    content: |
+      const { subtle: webSubtle } = window.crypto;
+      webSubtle.generateKey({ name: "RSA-PSS", modulusLength: 2048 }, true, ["sign"]);
+    findings: [{rule_id: source.rsa.signature, line: 2}]
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
@@ -643,6 +721,59 @@ benign:
     content: |
       #define RSA_BITS 2048
       int bits(void) { return RSA_BITS; }
+    findings: []
+  - id: python-local-class-named-mlkem
+    path: example.py
+    content: |
+      try:
+          import yaml
+      except ImportError:
+          yaml = None
+      class mlkem:
+          class MLKEM768PrivateKey:
+              @staticmethod
+              def generate(): return "milk menu"
+      mlkem.MLKEM768PrivateKey.generate()
+    findings: []
+  - id: python-local-signature-class
+    path: example.py
+    content: |
+      class Signature:
+          def __init__(self, author): self.author = author
+      def sign_letter(name):
+          return Signature(name)
+    findings: []
+  - id: python-hash-named-helper-beside-signature-word
+    path: example.py
+    content: |
+      def signature_line(name): return f"Signed: {name}"
+      def hashes_of(rows): return [hash(row) for row in rows]
+    findings: []
+  - id: python-css-padding-helper
+    path: example.py
+    content: |
+      from layout import padding
+      box = padding.PKCS1v15()  # a CSS preset named after a ticket id
+    findings: []
+  - id: python-local-verify-key-class
+    path: example.py
+    content: |
+      class VerifyKey:
+          """A key for the email-verification link table."""
+          def __init__(self, token): self.token = token
+      VerifyKey("abc123")
+    findings: []
+  - id: js-destructured-subtle-from-theme
+    path: example.js
+    content: |
+      const { subtle } = theme.crypto;
+      subtle.generateKey({ name: "ECDSA" });
+    findings: []
+  - id: js-destructured-from-crypto-call-result
+    path: example.js
+    content: |
+      const { subtle } = loadPalette().crypto;
+      subtle.sign({ name: "RSA-PSS" });
     findings: []
 
 # Arguable cases moved out of benign (CTO review, item 4): each references or builds an
