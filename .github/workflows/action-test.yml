@@ -185,3 +185,31 @@ jobs:
           assert report["runs"][0]["results"], "expected findings from this repository"
           print(f"{len(report['runs'][0]['results'])} results at {path}")
           PY
+      - name: Scan with a sarif-file that climbs out of the temp directory
+        id: climb
+        uses: ./
+        with:
+          sarif-file: ${{ runner.temp }}/../climbed.sarif
+          upload-sarif: "false"
+      - name: The climbing path is reduced to a base name directly under temp
+        env:
+          OUT: ${{ steps.climb.outputs.sarif-file }}
+        run: |
+          test "$OUT" = "$RUNNER_TEMP/climbed.sarif"
+          test -s "$OUT"
+          test ! -e "$RUNNER_TEMP/../climbed.sarif"
+          test ! -e "$GITHUB_WORKSPACE/climbed.sarif"
+      - name: Refuse a sarif-file name that contains two dots
+        id: dots
+        continue-on-error: true
+        uses: ./
+        with:
+          sarif-file: a..b.sarif
+          upload-sarif: "false"
+      - name: The step failed and wrote nothing
+        env:
+          OUTCOME: ${{ steps.dots.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test ! -e "$RUNNER_TEMP/a..b.sarif"
+          test ! -e "$GITHUB_WORKSPACE/a..b.sarif"
