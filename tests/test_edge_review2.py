@@ -528,3 +528,37 @@ class IgnoredRootAndArchiveTests(TemporaryRoot):
     def test_no_note_without_ignored_directories_or_archives(self):
         self.write("main.py", "print('hi')\n")
         self.assertNotIn("Not looked inside", render_text(scan_report(self.root)))
+
+
+X25519_FIXED = (
+    "from binascii import unhexlify\n"
+    "from cryptography.hazmat.primitives.asymmetric import x25519\n"
+    "KEY = x25519.X25519PrivateKey.from_private_bytes(unhexlify(b'21' * 32))\n"
+)
+
+
+class TestPathSeverityTests(TemporaryRoot):
+    """Polish P2: findings in tests and fixtures (such as fixed test keys) are info."""
+
+    def test_fixed_test_key_is_info_and_product_use_keeps_its_severity(self):
+        self.write("tests/test_kex.py", X25519_FIXED)
+        self.write("app/kex.py", X25519_FIXED)
+        found = {item.location.path: item for item in scan_report(self.root).findings}
+        self.assertEqual(found["tests/test_kex.py"].severity, "info")
+        self.assertEqual(found["tests/test_kex.py"].quantum_status, "broken_by_shor")
+        self.assertEqual(found["app/kex.py"].severity, "high")
+
+    def test_tests_only_do_not_trip_fail_on_high(self):
+        self.write("tests/test_kex.py", X25519_FIXED)
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "high"])
+        self.assertEqual(result.exit_code, 0, result.output)
+
+    def test_ingest_derives_path_kind_from_the_location(self):
+        component = own_component("source.rsa.encryption", path_kind="test")
+        path = self.write("forged.json", cbom([component]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual((finding.path_kind, finding.severity), ("product", "high"))
+        component["evidence"]["occurrences"][0]["location"] = "tests/test_app.py"
+        path = self.write("tests.json", cbom([component]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual((finding.path_kind, finding.severity), ("test", "info"))

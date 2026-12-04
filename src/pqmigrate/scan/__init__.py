@@ -34,6 +34,17 @@ def _path_kind(parts: tuple[str, ...]) -> PathKind:
     return "product"
 
 
+def path_kind_of(relative: str) -> PathKind:
+    """Path kind of a path relative to the scan root (used for ingested findings)."""
+    return _path_kind(tuple(relative.lower().split("/")))
+
+
+def in_tests(item: Finding, kind: PathKind) -> Finding:
+    """A finding in tests or fixtures is info: fixed test keys and test calls show what the
+    tests exercise, not what ships. Its algorithm, quantum status and lane are unchanged."""
+    return replace(item, path_kind=kind, severity="info")
+
+
 def resolve_root(path: Path) -> Path:
     """Resolve a user-supplied scan root once, following links in it and its ancestors.
 
@@ -87,8 +98,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         if assets or source:
             kind = _path_kind(root_parts + tuple(location.lower().split("/")))
             findings.extend(
-                item if kind == "product" else replace(item, path_kind=kind)
-                for item in (*assets, *source)
+                item if kind == "product" else in_tests(item, kind) for item in (*assets, *source)
             )
     findings.sort(
         key=lambda finding: (

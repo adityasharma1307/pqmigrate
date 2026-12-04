@@ -23,7 +23,6 @@ from pqmigrate.model import (
     Finding,
     Lane,
     Location,
-    PathKind,
     QuantumStatus,
     Severity,
 )
@@ -56,7 +55,7 @@ _ENUMS = {
     "confidence": frozenset(get_args(Confidence)),
     "evidence_kind": frozenset(get_args(EvidenceKind)),
 }
-_OPTIONAL_ENUMS = {"lane": frozenset(get_args(Lane)), "path_kind": frozenset(get_args(PathKind))}
+_OPTIONAL_ENUMS = {"lane": frozenset(get_args(Lane))}
 
 
 @dataclass(frozen=True)
@@ -307,8 +306,6 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
     for key in ("confidence", "evidence_kind"):
         if values.get(key) not in _ENUMS[key]:
             return None
-    if "path_kind" in values and values["path_kind"] not in _OPTIONAL_ENUMS["path_kind"]:
-        return None
     algorithm = _text(component.get("name"), 80)
     if not (
         _RULE_ID.fullmatch(values["rule_id"]) and algorithm and _ALGORITHM.fullmatch(algorithm)
@@ -318,6 +315,12 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
     if bundled is None:
         return None
     rule, profile, algorithm = bundled
+    # Path kind, like severity, is derived (from the location) rather than trusted, so a
+    # forged "test" cannot lower a finding to info. A finding the scan placed in tests only
+    # because the scan root itself was a tests directory comes back as product.
+    from pqmigrate.scan import path_kind_of
+
+    kind = path_kind_of(places[0][0])
     size = values.get("key_size_bits", "")
     expires = values.get("expires_at")
     signature = values.get("certificate_signature_algorithm")
@@ -333,7 +336,7 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
         algorithm=algorithm,
         family=rule.family,
         lane=profile.lane,
-        severity=profile.severity,
+        severity=profile.severity if kind == "product" else "info",
         quantum_status=profile.quantum_status,
         location=Location(path, line),
         confidence=values["confidence"],  # type: ignore[arg-type]
@@ -347,7 +350,7 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
         certificate_signature_algorithm=(
             signature if signature and _ALGORITHM.fullmatch(signature) else None
         ),
-        path_kind=values.get("path_kind", "product"),  # type: ignore[arg-type]
+        path_kind=kind,
     )
 
 
