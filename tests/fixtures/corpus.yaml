@@ -434,7 +434,28 @@ positive:
       from cryptography.hazmat.primitives.asymmetric import padding
       def check(key, signature, message, digest):
           key.verify(signature, message, padding.PKCS1v15(), digest)
-    findings: [{rule_id: source.rsa.pkcs1v15, line: 3}]
+    findings: [{rule_id: source.rsa.signature, line: 3}]
+  - id: cryptography-rsa-pkcs1v15-sign-keyword
+    path: rsakey.py
+    content: |
+      from cryptography.hazmat.primitives import hashes
+      from cryptography.hazmat.primitives.asymmetric import padding
+      def sign(key, data):
+          return key.sign(data, padding=padding.PKCS1v15(), algorithm=hashes.SHA1())
+    findings: [{rule_id: source.rsa.signature, line: 4}]
+  - id: cryptography-rsa-pkcs1v15-encrypt
+    path: wrap.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import padding
+      def wrap(public_key, secret):
+          return public_key.encrypt(secret, padding.PKCS1v15())
+    findings: [{rule_id: source.rsa.encryption, line: 3}]
+  - id: cryptography-rsa-pkcs1v15-stored-first
+    path: pad.py
+    content: |
+      from cryptography.hazmat.primitives.asymmetric import padding
+      PAD = padding.PKCS1v15()
+    findings: [{rule_id: source.rsa.pkcs1v15, line: 2}]
   - id: js-destructured-subtle
     path: keys.js
     content: |
@@ -448,6 +469,14 @@ positive:
       webSubtle.generateKey({ name: "RSA-PSS", modulusLength: 2048 }, true, ["sign"]);
     findings: [{rule_id: source.rsa.signature, line: 2}]
 benign:
+  - id: python-local-pkcs1v15-in-sign
+    path: shim.py
+    content: |
+      class PKCS1v15:
+          pass
+      def sign(signer, data):
+          return signer.sign(data, PKCS1v15())
+    findings: []
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
   - id: python-docstring

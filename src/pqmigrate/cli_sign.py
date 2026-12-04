@@ -8,7 +8,11 @@ qknot 2.0.0's documented `sign` and `verify` commands.
 It never runs `python -m qknot`: that puts the working directory on sys.path and would execute
 a planted `qknot/__main__.py`. Instead the script is found by absolute path, never inside the
 working directory or the artefact's directory (the running interpreter's own bin directory, as
-invoked and not resolved, and its scripts directory are trusted), and it runs from an empty temporary directory with a scrubbed environment.
+invoked and not resolved, and its scripts directory are trusted). A PATH entry is used only if it
+is outside the working directory, the artefact's directory and any enclosing git checkout, and
+(on POSIX) the command and its directory are owned by the user or root and not group- or
+world-writable. `--qknot PATH` names the command explicitly. It runs from an empty temporary
+directory with a scrubbed environment.
 Only the hybrid suites qknot ships are offered; there is no SLH-DSA signing backend.
 """
 
@@ -27,7 +31,8 @@ MISSING = (
     "Signing needs the `qknot` command, which was not found in a trusted location. Install the "
     'signing extra with "pip install \'pqmigrate[sign]\'" (with pipx: "pipx inject '
     'pqmigrate qknot"), then run this command again. pqmigrate does not run `python -m '
-    "qknot`, because that would execute code from the current directory."
+    "qknot`, because that would execute code from the current directory. To use a qknot you "
+    "trust that is installed elsewhere, pass --qknot /path/to/qknot."
 )
 # Environment names that are kept; everything else, including every PYTHON* variable, is dropped.
 _KEEP_ENV = (
@@ -79,6 +84,26 @@ def _inside(path: Path, directory: Path) -> bool:
     return path == directory or directory in path.parents
 
 
+def _git_roots(start: Path) -> list[Path]:
+    """Every ancestor of START (inclusive) that holds a .git entry: a checkout the scanned
+    or signed content may control."""
+    return [directory for directory in (start, *start.parents) if (directory / ".git").exists()]
+
+
+def _unsafe_ownership(path: Path) -> str | None:
+    """Why the command at PATH (already resolved) or its directory could be replaced by
+    another user, or None. POSIX only; Windows relies on the .exe-only rule."""
+    if os.name == "nt":
+        return None
+    for item in (path, path.parent):
+        info = item.stat()
+        if info.st_uid not in {os.getuid(), 0}:
+            return f"{item} is owned by another user"
+        if info.st_mode & 0o022:
+            return f"{item} is group- or world-writable"
+    return None
+
+
 def _absolute_path_entries() -> list[Path]:
     return [
         Path(entry)
@@ -93,30 +118,46 @@ class QknotAdapter:
     command = "qknot"
 
     def locate(self, artefact: Path | None = None) -> Path | None:
-        """Absolute path of the qknot console script, or None.
+        """Absolute path of the qknot console script, or None (see `find`)."""
+        return self.find(artefact)[0]
+
+    def find(self, artefact: Path | None = None) -> tuple[Path | None, list[str]]:
+        """The qknot console script to run, and why any PATH candidate was refused.
 
         Looks first in the environment pqmigrate runs from: the directory of the
         interpreter as invoked (not resolved, so a venv or pipx `bin/python` symlink to
         /usr/bin still means the venv's `bin`) and the interpreter's scripts directory.
         Then absolute PATH entries; relative and empty entries, and any directory inside the
-        working directory or the artefact's directory, are ignored.
+        working directory or the artefact's directory, are ignored. A PATH candidate inside
+        a git checkout that holds the working directory or the artefact, or (POSIX) one that
+        another user could replace, is refused with a reason.
         """
-        untrusted = [Path.cwd().resolve()]
+        cwd = Path.cwd().resolve()
+        untrusted = [cwd]
+        checkouts = _git_roots(cwd)
         if artefact is not None:
             untrusted.append(artefact.resolve().parent)
+            checkouts += _git_roots(artefact.resolve().parent)
         own = _trusted_directories()
+        refused: list[str] = []
         for directory in [*own, *_absolute_path_entries()]:
             found = _find(directory)
             if found is None:
                 continue
-            if directory not in own and any(
-                _inside(candidate, bad)
-                for candidate in (found, found.resolve())
-                for bad in untrusted
-            ):
+            if directory in own:
+                return found, refused
+            candidates = (found, found.resolve())
+            if any(_inside(item, bad) for item in candidates for bad in untrusted):
                 continue
-            return found
-        return None
+            if any(_inside(item, root) for item in candidates for root in checkouts):
+                refused.append(f"{found} is inside a git checkout that holds the artefact")
+                continue
+            reason = _unsafe_ownership(found.resolve())
+            if reason is not None:
+                refused.append(f"{found}: {reason}")
+                continue
+            return found, refused
+        return None, refused
 
     def environment(self, executable: Path) -> dict[str, str]:
         env = {name: os.environ[name] for name in _KEEP_ENV if name in os.environ}
@@ -177,16 +218,38 @@ def _default_bundle(artefact: Path) -> Path:
     return artefact.with_name(artefact.name + ".sigstore.json")
 
 
-def _run(artefact: Path, args: list[str]) -> None:
-    executable = ADAPTER.locate(artefact)
-    if executable is None:
-        raise click.ClickException(MISSING)
+def _explicit(path: Path) -> Path:
+    """The --qknot command: trusted because the user named it, but it must be an absolute
+    path to an existing executable file (on Windows, a .exe; see EXECUTABLE_NAMES)."""
+    if not path.is_absolute():
+        raise click.BadParameter("must be an absolute path", param_hint="--qknot")
+    if not path.is_file() or (os.name != "nt" and not os.access(path, os.X_OK)):
+        raise click.BadParameter("must be an existing executable file", param_hint="--qknot")
+    if os.name == "nt" and path.suffix.lower() != ".exe":
+        raise click.BadParameter("must be a .exe file on Windows", param_hint="--qknot")
+    return path
+
+
+def _run(artefact: Path, args: list[str], qknot: Path | None = None) -> None:
+    if qknot is not None:
+        executable: Path | None = _explicit(qknot)
+    else:
+        executable, refused = ADAPTER.find(artefact)
+        if executable is None:
+            detail = "".join(f"\nRefused from PATH: {reason}." for reason in refused)
+            raise click.ClickException(MISSING + detail)
     code = ADAPTER.run(executable, args)
     if code:
         raise click.exceptions.Exit(code)
 
 
 _ARTEFACT = click.Path(exists=True, path_type=Path)
+_QKNOT = click.option(
+    "--qknot",
+    "qknot",
+    type=click.Path(path_type=Path),
+    help="Absolute path of the qknot command to run, instead of searching for it.",
+)
 
 
 def _absolute(path: Path | None) -> Path | None:
@@ -207,6 +270,7 @@ def _absolute(path: Path | None) -> Path | None:
     is_flag=True,
     help="Let qknot fetch the NIST randomness beacon. Off by default: signing stays offline.",
 )
+@_QKNOT
 def sign_command(
     artefact: Path,
     bundle: Path | None,
@@ -215,6 +279,7 @@ def sign_command(
     context: str,
     keys_out: Path | None,
     allow_network: bool,
+    qknot: Path | None,
 ) -> None:
     """Sign ARTEFACT with a hybrid Ed25519 + ML-DSA signature using qknot."""
     artefact = Path(os.path.abspath(artefact))
@@ -229,6 +294,7 @@ def sign_command(
             keys_out=_absolute(keys_out),
             allow_network=allow_network,
         ),
+        qknot,
     )
 
 
@@ -239,7 +305,10 @@ def sign_command(
 )
 @click.option("--context", default="", help="Must match the value used when signing.")
 @click.option("--mode", type=click.Choice(MODES), default="strict", show_default=True)
-def verify_command(artefact: Path, bundle: Path | None, context: str, mode: str) -> None:
+@_QKNOT
+def verify_command(
+    artefact: Path, bundle: Path | None, context: str, mode: str, qknot: Path | None
+) -> None:
     """Verify ARTEFACT against a qknot hybrid signature bundle."""
     artefact = Path(os.path.abspath(artefact))
     _run(
@@ -247,4 +316,5 @@ def verify_command(artefact: Path, bundle: Path | None, context: str, mode: str)
         ADAPTER.verify_args(
             artefact, _absolute(bundle) or _default_bundle(artefact), context=context, mode=mode
         ),
+        qknot,
     )

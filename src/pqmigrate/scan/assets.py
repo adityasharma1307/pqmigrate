@@ -50,6 +50,12 @@ _SSH_HINT = re.compile(rb"(?:ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-
 _SSH_B64 = re.compile(rb"[A-Za-z0-9+/]+={0,2}")
 _ASSET_HINT = re.compile(rb"-----BEGIN |ssh-(?:rsa|dss|ed25519|mldsa44-ed25519)|ecdsa-sha2-nistp")
 _DER_PREFIXES = (b"\x30\x81", b"\x30\x82", b"\x30\x83")
+# EncryptedPrivateKeyInfo algorithm OIDs: PBES2 (1.2.840.113549.1.5.13) and the PKCS#12
+# PBE family (1.2.840.113549.1.12.1.x).
+_ENCRYPTED_DER_OIDS = (
+    b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x05\x0d",
+    b"\x06\x0a\x2a\x86\x48\x86\xf7\x0d\x01\x0c\x01",
+)
 _LOAD_ERRORS = (ValueError, TypeError, UnsupportedAlgorithm)
 _MAX_SSH_LINE = 16_384
 
@@ -210,8 +216,23 @@ def _escaped(raw: bytes, path: str, line: int, offset: int, rules: RuleTable) ->
     return findings
 
 
+def _is_der(data: bytes) -> bool:
+    """A file that may be one DER SEQUENCE: a long-form length (as before), or a short-form
+    length (under 128 bytes, such as P-256 or Ed25519 keys) that covers the whole file."""
+    if data.startswith(_DER_PREFIXES):
+        return True
+    return len(data) >= 2 and data[0] == 0x30 and data[1] < 0x80 and data[1] + 2 == len(data)
+
+
+def _encrypted_der(data: bytes) -> bool:
+    """An EncryptedPrivateKeyInfo: SEQUENCE { SEQUENCE { encryption OID, ... }, OCTET STRING }."""
+    head = data[2:24]
+    return any(2 <= head.find(oid) <= 6 for oid in _ENCRYPTED_DER_OIDS)
+
+
 def _der(data: bytes, path: str, rules: RuleTable) -> Finding | None:
-    """A whole-file DER SubjectPublicKeyInfo or unencrypted PKCS#8 key."""
+    """A whole-file DER SubjectPublicKeyInfo or PKCS#8 key; an encrypted PKCS#8 key is
+    reported as present, because encryption hides its algorithm."""
     for load in (
         serialization.load_der_public_key,
         lambda raw: serialization.load_der_private_key(
@@ -223,6 +244,8 @@ def _der(data: bytes, path: str, rules: RuleTable) -> Finding | None:
         except _LOAD_ERRORS:
             continue
         return _key(key, path, None, 0, "der_key", rules)
+    if _encrypted_der(data):
+        return rules.assets[UNKNOWN_KEY, "key"].finding(path, None, 0, "der_key")
     return None
 
 
@@ -286,7 +309,7 @@ def _ssh(raw: bytes, path: str, line: int, offset: int, rules: RuleTable) -> Fin
 
 def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
     # DER certificates are ASN.1 SEQUENCEs. Other binary formats are left alone.
-    if data.startswith(_DER_PREFIXES):
+    if _is_der(data):
         try:
             return [_certificate(x509.load_der_x509_certificate(data), path, None, 0, rules)]
         except _LOAD_ERRORS:
@@ -327,7 +350,7 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
 
 
 def detect_assets(data: bytes, path: str, rules: RuleTable) -> Iterator[Finding]:
-    if not data.startswith(_DER_PREFIXES) and (b"\0" in data or not _ASSET_HINT.search(data)):
+    if not _is_der(data) and (b"\0" in data or not _ASSET_HINT.search(data)):
         return
     with warnings.catch_warnings():
         # The library's warnings are not findings and can include parser details.

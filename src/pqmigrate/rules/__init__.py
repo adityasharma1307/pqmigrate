@@ -89,6 +89,9 @@ class Match:
     # Matches only when the first argument is not a literal (Python): the algorithm is
     # chosen at run time.
     dynamic_argument: bool = False
+    # Python only: the name of the method whose argument this call is (`key.sign(data,
+    # padding.PKCS1v15(), ...)` gives "sign"; "" when it is not a method argument) must match.
+    within: re.Pattern[str] | None = None
 
 
 CONFIG_FORMATS = frozenset({"ssh", "tls", "openssl", "git"})
@@ -196,6 +199,9 @@ def load_rules() -> RuleTable:
                     dynamic = entry.get("dynamic_argument", False) is True
                     if dynamic and (language != "python" or argument is not None):
                         raise ValueError(f"Invalid dynamic_argument match for {rule.id}")
+                    within = re.compile(entry["within"]) if "within" in entry else None
+                    if within is not None and language != "python":
+                        raise ValueError(f"Invalid within match for {rule.id}")
                     for symbol in entry["symbols"]:
                         name, index = (
                             (symbol, 0)
@@ -205,7 +211,9 @@ def load_rules() -> RuleTable:
                         if type(index) is not int or index < 0 or index and argument is None:
                             raise ValueError(f"Invalid argument index for {rule.id}: {name}")
                         symbols.setdefault(name, []).append(
-                            Match(rule, argument, entry.get("member", False), index, dynamic)
+                            Match(
+                                rule, argument, entry.get("member", False), index, dynamic, within
+                            )
                         )
     return RuleTable(sources, code, assets, profiles, tuple(config))
 

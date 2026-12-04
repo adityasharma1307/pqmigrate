@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict
 
+from pqmigrate.ingest import MAX_INGESTED_FINDINGS
 from pqmigrate.model import Finding
 from pqmigrate.report._common import safe_text
 from pqmigrate.rules import load_rules
@@ -12,6 +13,7 @@ from pqmigrate.scan.result import ScanResult
 
 MAX_TEXT_SKIPS = 20
 _REASONS = {
+    "analysis_error": "could not be analysed",
     "changed": "changed during scan",
     "excluded": "excluded",
     "ignored_path": "ignored path",
@@ -25,6 +27,13 @@ _REASONS = {
     "token_limit": "over the source token limit",
     "unreadable": "unreadable",
 }
+
+
+def reason_text(reason: str) -> str:
+    """Readable skip reason; "analysis_error:<class>" keeps the exception class name."""
+    base, _, detail = reason.partition(":")
+    text = _REASONS.get(base, base)
+    return f"{text} ({detail})" if detail else text
 
 
 def _clean(value: object) -> object:
@@ -55,11 +64,23 @@ def render_json(result: ScanResult) -> str:
                 "scanned_files": result.scanned_files,
                 "skipped": result.skipped,
                 "skip_reasons": result.skip_reasons,
+                # Present only when the ingest cap dropped findings.
+                **(
+                    {"ingested_not_shown": result.ingest_not_shown}
+                    if result.ingest_not_shown
+                    else {}
+                ),
             },
             "findings": [asdict(item) for item in result.findings],
             "skipped_paths": [
                 {"path": path, "reason": reason} for path, reason in result.skipped_paths
             ],
+            # Not scanned by design; listed so the gap is visible, never a --fail-on failure.
+            "coverage_notes": {
+                "ignored_directories": list(result.ignored_directories),
+                "archives_not_unpacked": list(result.archives),
+                "fails_fail_on": False,
+            },
             "sources": {key: asdict(sources[key]) for key in _citations(result.findings)},
         }
     )
@@ -109,14 +130,37 @@ def _group_lines(findings: Sequence[Finding], verbose: bool) -> list[str]:
     return lines
 
 
+def not_shown_line(count: int) -> str:
+    return (
+        f"{count:,} more ingested CBOM findings not shown "
+        f"(only the first {MAX_INGESTED_FINDINGS:,} are kept)."
+    )
+
+
+def coverage_note_line(result: ScanResult) -> str | None:
+    """One line on what is never looked at by design: ignored directories and archives."""
+    parts = []
+    if directories := result.ignored_directories:
+        names = ", ".join(sorted({path.rsplit("/", 1)[-1] for path in directories}))
+        count = len(directories)
+        parts.append(f"{count} ignored director{'ies' if count != 1 else 'y'} ({names})")
+    if archives := len(result.archives):
+        parts.append(f"{archives} archive{'s' if archives != 1 else ''} not unpacked")
+    if not parts:
+        return None
+    return (
+        f"Not looked inside: {' and '.join(parts)}; this does not fail --fail-on "
+        "(--format json lists them)."
+    )
+
+
 def coverage_gap_lines(gaps: Sequence[tuple[str, str]]) -> list[str]:
     """Capped text listing of files that were not scanned, shared by scan and plan."""
     if not gaps:
         return []
     lines = ["", "Not scanned, so cryptography here is not reported:"]
     lines.extend(
-        f"{json.dumps(path)}: {_REASONS.get(reason, reason)}"
-        for path, reason in gaps[:MAX_TEXT_SKIPS]
+        f"{json.dumps(path)}: {reason_text(reason)}" for path, reason in gaps[:MAX_TEXT_SKIPS]
     )
     if len(gaps) > MAX_TEXT_SKIPS:
         lines.append(f"(+{len(gaps) - MAX_TEXT_SKIPS} more; --format json lists all)")
@@ -128,11 +172,14 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
     summary = f"Scanned {result.scanned_files} {unit}, skipped {result.skipped}"
     if result.skipped:
         summary += ": " + ", ".join(
-            f"{count} {_REASONS.get(reason, reason)}"
-            for reason, count in result.skip_reasons.items()
+            f"{count} {reason_text(reason)}" for reason, count in result.skip_reasons.items()
         )
     count = len(result.findings)
     lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
+    if result.ingest_not_shown:
+        lines.append(not_shown_line(result.ingest_not_shown))
+    if (note := coverage_note_line(result)) is not None:
+        lines.append(note)
     lines.extend(coverage_gap_lines(result.coverage_gaps))
     product = [item for item in result.findings if item.path_kind == "product"]
     checks = [item for item in result.findings if item.path_kind != "product"]

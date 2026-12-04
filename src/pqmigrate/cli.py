@@ -5,7 +5,8 @@ from pathlib import Path
 
 import click
 
-from pqmigrate.ingest import ingest_cbom
+from pqmigrate.ingest import read_cbom
+from pqmigrate.output import UnsafeOutput, write_report
 from pqmigrate.report import render_json, render_text
 from pqmigrate.report.cbom import render_cbom
 from pqmigrate.report.html import render_html
@@ -64,13 +65,13 @@ def scan_command(
         ) from None
     if ingest is not None:
         try:
-            imported = ingest_cbom(ingest)
+            imported = read_cbom(ingest)
         except FileNotFoundError:
             raise click.ClickException("The --ingest file does not exist.") from None
         except (OSError, ValueError):
             raise click.ClickException("Could not ingest the CBOM file.") from None
         findings = sorted(
-            [*result.findings, *imported],
+            [*result.findings, *imported.findings],
             key=lambda item: (
                 item.location.path,
                 item.location.line or 0,
@@ -78,7 +79,7 @@ def scan_command(
                 item.id,
             ),
         )
-        result = replace(result, findings=findings)
+        result = replace(result, findings=findings, ingest_not_shown=imported.not_shown)
     if output_format == "text":
         report = render_text(result, verbose=verbose)
     else:
@@ -93,7 +94,11 @@ def scan_command(
         click.echo(report)
     else:
         try:
-            output.write_text(report + "\n", encoding="utf-8", errors="replace")
+            write_report(output, report + "\n")
+        except UnsafeOutput as error:
+            raise click.ClickException(
+                f"Refusing to write the report: the --output path {error}."
+            ) from None
         except OSError:
             raise click.ClickException("Could not write the output file.") from None
     if fail_on is not None:

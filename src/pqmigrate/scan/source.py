@@ -147,16 +147,40 @@ def _resolved(
     return symbol, end
 
 
+# Keywords after which `::name` starts a new path rather than continuing one.
+_RUST_BEFORE_PATH = frozenset(
+    {"return", "in", "else", "match", "if", "while", "move", "break", "let", "mut", "ref"}
+)
+
+
 def _rust_findings(
     tokens: list[Token], path: str, matches: dict[str, list[Match]]
 ) -> Iterator[Finding]:
-    names, shadowed, in_use = rust_bindings(tokens)
+    names, shadowed, in_use, globs = rust_bindings(tokens)
     count = len(tokens)
     for index, token in enumerate(tokens):
         if token.kind != "name" or index in in_use:
             continue
         previous = tokens[index - 1].text if index else ""
-        if previous in {"::", ".", "fn", "struct", "enum", "trait", "mod", "type", "'"}:
+        # `::rsa::RsaPrivateKey::new` names the extern crate from the root, so no `use`
+        # alias or local name applies.
+        absolute = previous == "::" and (
+            index < 2
+            or tokens[index - 2].text in _RUST_BEFORE_PATH
+            or tokens[index - 2].kind != "name"
+            and tokens[index - 2].text not in {">", ")", "]", "?"}
+        )
+        if not absolute and previous in {
+            "::",
+            ".",
+            "fn",
+            "struct",
+            "enum",
+            "trait",
+            "mod",
+            "type",
+            "'",
+        }:
             continue
         parts = [token.text]
         end = index + 1
@@ -173,15 +197,20 @@ def _rust_findings(
             parts.append(tokens[end + 1].text)
             end += 2
         root = parts[0]
-        if root in names:
+        candidates = ["::".join(parts)]
+        if absolute:
+            pass
+        elif root in names:
             target = names[root]
             if target is None:
                 continue
-            parts = target.split("::") + parts[1:]
+            candidates = ["::".join(target.split("::") + parts[1:])]
         elif root in shadowed:
             continue
-        symbol = "::".join(parts)
-        if symbol not in matches:
+        else:
+            candidates += [f"{glob}::{candidates[0]}" for glob in globs]
+        symbol = next((item for item in candidates if item in matches), None)
+        if symbol is None:
             continue
         if end + 1 < count and tokens[end].text == "::" and tokens[end + 1].text == "<":
             end = _skip_generics(tokens, end + 1)
@@ -229,13 +258,12 @@ def _token_findings(
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
             continue
-        if (
-            language == "c"
-            and index
-            and tokens[index - 1].kind == "name"
-            and tokens[index - 1].text not in _C_CALL_AFTER
-        ):
-            continue
+        if language == "c" and index:
+            before = tokens[index - 1]
+            if before.kind == "name" and before.text not in _C_CALL_AFTER:
+                continue  # a declaration: `int RSA_sign(...)`
+            if before.text == ">" and index > 1 and tokens[index - 2].text == "-":
+                continue  # member access through a pointer: `ops->RSA_sign(...)`
         resolve = aliases.get if scopes is None else scopes[index].resolve
         symbol, end = _resolved(tokens, index, language, resolve)
         if symbol not in matches:
@@ -302,6 +330,8 @@ def detect_source(
     if language == "python":
         for call in calls(text):
             for match in matches.get(call.symbol, ()):
+                if match.within is not None and not match.within.fullmatch(call.enclosing):
+                    continue
                 if match.dynamic_argument:
                     if not call.dynamic_argument:
                         continue

@@ -1,10 +1,11 @@
 """The `pqmigrate plan` command."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import click
 
-from pqmigrate.ingest import ingest_cbom, is_cbom
+from pqmigrate.ingest import is_cbom, read_cbom
 from pqmigrate.plan import build_plan, render_plan_json, render_plan_text
 from pqmigrate.scan import resolve_root, scan_report
 
@@ -31,13 +32,15 @@ def plan_command(
     PATH is a directory or file to scan, or a CycloneDX CBOM (.json) from another tool.
     """
     gaps: tuple[tuple[str, str], ...] = ()
+    not_shown = 0
     try:
         path = resolve_root(path)
         if is_cbom(path):
             try:
-                findings = ingest_cbom(path)
+                imported = read_cbom(path)
             except ValueError as error:
                 raise click.ClickException(f"Could not read the CBOM: {error}.") from None
+            findings, not_shown = imported.findings, imported.not_shown
         else:
             result = scan_report(path, exclude=exclude)
             findings, gaps = result.findings, result.coverage_gaps
@@ -47,7 +50,7 @@ def plan_command(
         raise click.ClickException(
             "Could not read the plan path or load the bundled rules."
         ) from None
-    plan = build_plan(findings, gaps)
+    plan = replace(build_plan(findings, gaps), not_shown=not_shown)
     click.echo(render_plan_json(plan) if output_format == "json" else render_plan_text(plan))
     if fail_on is not None:
         threshold = _SEVERITY.index(fail_on)

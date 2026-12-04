@@ -23,15 +23,17 @@ from pqmigrate.model import (
     Finding,
     Lane,
     Location,
-    PathKind,
     QuantumStatus,
     Severity,
 )
-from pqmigrate.rules import Profile, load_data, load_rules
+from pqmigrate.rules import Profile, Rule, load_data, load_rules
 
-MAX_CBOM_BYTES = 20 * 1024 * 1024
+# Measured worst case at this size (8 MB of empty JSON objects): about 2.2 s and 410 MB.
+MAX_CBOM_BYTES = 8 * 1024 * 1024
 MAX_COMPONENTS = 100_000
 MAX_OCCURRENCES = 1_000
+# Findings kept from one CBOM; the rest are counted and reported as "N more not shown".
+MAX_INGESTED_FINDINGS = 10_000
 MAX_NESTING = 32
 MAX_NAME_LENGTH = 256
 MAX_PATH_LENGTH = 1_024
@@ -53,7 +55,7 @@ _ENUMS = {
     "confidence": frozenset(get_args(Confidence)),
     "evidence_kind": frozenset(get_args(EvidenceKind)),
 }
-_OPTIONAL_ENUMS = {"lane": frozenset(get_args(Lane)), "path_kind": frozenset(get_args(PathKind))}
+_OPTIONAL_ENUMS = {"lane": frozenset(get_args(Lane))}
 
 
 @dataclass(frozen=True)
@@ -128,10 +130,10 @@ def _encoding(data: bytes) -> str:
 def _read(path: Path) -> dict:
     with open(path, "rb") as handle:
         if os.fstat(handle.fileno()).st_size > MAX_CBOM_BYTES:
-            raise ValueError("CBOM file is larger than 20 MB")
+            raise ValueError("CBOM file is larger than 8 MB")
         data = handle.read(MAX_CBOM_BYTES + 1)
     if len(data) > MAX_CBOM_BYTES:
-        raise ValueError("CBOM file is larger than 20 MB")
+        raise ValueError("CBOM file is larger than 8 MB")
     try:
         document = json.loads(data.decode(_encoding(data)))
     except (UnicodeError, ValueError, RecursionError):
@@ -191,8 +193,9 @@ def _occurrences(component: dict, fallback: str) -> list[tuple[str, int | None]]
         if location is None:
             continue
         line = item.get("line")
-        found.append((location, line if type(line) is int and line > 0 else None))
-    return found or [(fallback, None)]
+        found.append((location, line if type(line) is int and 0 < line <= MAX_LINE else None))
+    # Repeated identical occurrences collapse into one place.
+    return list(dict.fromkeys(found)) or [(fallback, None)]
 
 
 def _key_size(name: str, properties: dict) -> int | None:
@@ -239,55 +242,85 @@ def _rule_id(algorithm: str, family: str) -> str:
     return f"cbom.{slug}.{family}"
 
 
+_HYBRID_SUFFIX = ".hybrid-component"
+_HYBRID_ALGORITHM = " (with ML-KEM in this file)"
+# Line numbers past this are not real (scanned files are at most 5 MB) and are dropped.
+MAX_LINE = 10_000_000
+
+
 @lru_cache(maxsize=1)
-def _known_fixes() -> frozenset[str]:
-    return frozenset(profile.fix for profile in load_rules().profiles.values() if profile.fix)
+def _rule_index() -> tuple[dict[str, Rule], frozenset[str]]:
+    """Every bundled rule by id, and the ids of signature-file rules (whose findings name a
+    parameter set, such as ML-DSA-65, instead of the rule's algorithm)."""
+    from pqmigrate.scan.signatures import _tables
+
+    rules = load_rules()
+    index: dict[str, Rule] = {}
+    for table in rules.code.values():
+        for matches in table.values():
+            index.update((match.rule.id, match.rule) for match in matches)
+    index.update((rule.id, rule) for rule in rules.assets.values())
+    index.update((item.rule.id, item.rule) for item in rules.config)
+    artefacts = _tables().rules
+    index.update((rule.id, rule) for rule in artefacts.values())
+    return index, frozenset(rule.id for rule in artefacts.values())
+
+
+def _bundled(rule_id: str, algorithm: str) -> tuple[Rule, Profile, str] | None:
+    """The bundled rule and profile behind a pqmigrate rule id, and the algorithm name to
+    report. Classification always comes from here, never from the file."""
+    from pqmigrate.scan.signatures import _base_algorithm
+
+    index, artefact_ids = _rule_index()
+    hybrid = rule_id.endswith(_HYBRID_SUFFIX)
+    rule = index.get(rule_id[: -len(_HYBRID_SUFFIX)] if hybrid else rule_id)
+    if rule is None:
+        return None
+    if hybrid:
+        return rule, load_rules().profiles["hybrid-component"], rule.algorithm + _HYBRID_ALGORITHM
+    if rule.id in artefact_ids and _base_algorithm(algorithm) == rule.algorithm:
+        return rule, rule.profile, algorithm
+    return rule, rule.profile, rule.algorithm
 
 
 def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Finding | None:
     """Rebuild a finding pqmigrate itself wrote, from its `pqmigrate:*` properties.
 
-    The properties are untrusted: every value is checked against the Finding enums or a
-    strict pattern, with a length cap. Free text is never taken from the file: the fix must
-    be one of the bundled fix texts and source ids must exist in sources.yaml. Returns None
-    (so the generic mapping is used) unless every required property is present and valid.
+    The properties are untrusted. The classification (family, severity, quantum status,
+    lane, fix and sources) is recomputed from the bundled rule named by `rule_id`, so a
+    forged file cannot mark RSA as safe. Only descriptive or derivable values are taken
+    from the file, each checked against a strict pattern or enum: id, key size, expiry,
+    issuer signature algorithm, confidence, evidence kind and path kind. Returns None
+    (so the generic mapping is used) unless the rule is bundled and the required
+    properties are present and valid.
     """
     values: dict[str, str] = {}
-    source_ids: list[str] = []
     for item in _list(component.get("properties"))[:64]:
         item = _dict(item)
         name, value = item.get("name"), _text(item.get("value"), 1_024)
         if not isinstance(name, str) or not name.startswith("pqmigrate:") or value is None:
             continue
-        key = name[len("pqmigrate:") :]
-        if key == "source_id":
-            source_ids.append(value)
-        else:
-            values.setdefault(key, value)
+        values.setdefault(name[len("pqmigrate:") :], value)
     if "rule_id" not in values or len(places) != 1:
         return None
-    fields: dict[str, str] = {}
-    for key, allowed in _ENUMS.items():
-        if values.get(key) not in allowed:
-            return None
-        fields[key] = values[key]
-    for key, allowed in _OPTIONAL_ENUMS.items():
-        if key in values and values[key] not in allowed:
+    for key in ("confidence", "evidence_kind"):
+        if values.get(key) not in _ENUMS[key]:
             return None
     algorithm = _text(component.get("name"), 80)
     if not (
         _RULE_ID.fullmatch(values["rule_id"]) and algorithm and _ALGORITHM.fullmatch(algorithm)
     ):
         return None
-    sources = load_rules().sources
-    cited = tuple(
-        dict.fromkeys(
-            key
-            for key in source_ids[:_MAX_SOURCE_IDS]
-            if _SOURCE_ID.fullmatch(key) and key in sources
-        )
-    )
-    fix = values.get("fix")
+    bundled = _bundled(values["rule_id"], algorithm)
+    if bundled is None:
+        return None
+    rule, profile, algorithm = bundled
+    # Path kind, like severity, is derived (from the location) rather than trusted, so a
+    # forged "test" cannot lower a finding to info. A finding the scan placed in tests only
+    # because the scan root itself was a tests directory comes back as product.
+    from pqmigrate.scan import path_kind_of, severity_in_tests
+
+    kind = path_kind_of(places[0][0])
     size = values.get("key_size_bits", "")
     expires = values.get("expires_at")
     signature = values.get("certificate_signature_algorithm")
@@ -301,26 +334,44 @@ def _own_finding(component: dict, places: list[tuple[str, int | None]]) -> Findi
         id=identity,
         rule_id=values["rule_id"],
         algorithm=algorithm,
-        family=fields["family"],  # type: ignore[arg-type]
-        lane=values.get("lane"),  # type: ignore[arg-type]
-        severity=fields["severity"],  # type: ignore[arg-type]
-        quantum_status=fields["quantum_status"],  # type: ignore[arg-type]
+        family=rule.family,
+        lane=profile.lane,
+        severity=severity_in_tests(kind, values["evidence_kind"], profile.severity),
+        quantum_status=profile.quantum_status,
         location=Location(path, line),
-        confidence=fields["confidence"],  # type: ignore[arg-type]
-        evidence_kind=fields["evidence_kind"],  # type: ignore[arg-type]
-        fix=fix if fix in _known_fixes() else None,
-        source_ids=cited,
-        key_size_bits=int(size) if size.isdigit() and 0 < int(size) <= 65_536 else None,
+        confidence=values["confidence"],  # type: ignore[arg-type]
+        evidence_kind=values["evidence_kind"],  # type: ignore[arg-type]
+        fix=profile.fix,
+        source_ids=profile.source_ids,
+        key_size_bits=(
+            int(size) if size.isascii() and size.isdigit() and 0 < int(size) <= 65_536 else None
+        ),
         expires_at=expires if expires and _ISO_TIME.fullmatch(expires[:40]) else None,
         certificate_signature_algorithm=(
             signature if signature and _ALGORITHM.fullmatch(signature) else None
         ),
-        path_kind=values.get("path_kind", "product"),  # type: ignore[arg-type]
+        path_kind=kind,
     )
+
+
+@dataclass(frozen=True)
+class IngestResult:
+    findings: list[Finding]
+    # Distinct findings beyond MAX_INGESTED_FINDINGS that were dropped.
+    not_shown: int = 0
 
 
 def ingest_cbom(path: Path | str) -> list[Finding]:
     """Return findings for the cryptographic assets listed in a CycloneDX CBOM."""
+    return read_cbom(path).findings
+
+
+def read_cbom(path: Path | str) -> IngestResult:
+    """Like ingest_cbom, and also count the findings dropped by the MAX_INGESTED_FINDINGS cap.
+
+    Identical findings (same rule and place) from repeated components or occurrences are
+    kept once.
+    """
     path = Path(path)
     document = _read(path)
     algorithms, suites = _mappings()
@@ -342,6 +393,19 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
         return _text((linked or target).get("name")) or text
 
     findings: list[Finding] = []
+    kept: set[tuple[object, ...]] = set()
+    not_shown = 0
+
+    def keep(key: tuple[object, ...]) -> bool:
+        nonlocal not_shown
+        if key in kept:
+            return False
+        kept.add(key)
+        if len(findings) >= MAX_INGESTED_FINDINGS:
+            not_shown += 1
+            return False
+        return True
+
     label = path.name[:MAX_PATH_LENGTH]
     for component in components:
         crypto = _crypto(component)
@@ -350,7 +414,8 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
         fallback = f"{label}#{_text(component.get('bom-ref')) or name or 'component'}"
         places = _occurrences(component, fallback[:MAX_PATH_LENGTH])
         if (own := _own_finding(component, places)) is not None:
-            findings.append(own)
+            if keep(("own", own.id, own.rule_id, own.algorithm, own.location)):
+                findings.append(own)
             continue
         new: list[tuple[str, str, Family, Profile, dict]] = []
         if asset_type == "algorithm":
@@ -424,10 +489,11 @@ def ingest_cbom(path: Path | str) -> list[Finding]:
                     )
         for rule_id, algorithm, family, profile, extra in new:
             for place in places:
-                findings.append(
-                    _finding(rule_id, algorithm, family, profile, place, len(findings), **extra)
-                )
+                if keep((rule_id, algorithm, place, tuple(sorted(extra.items())))):
+                    findings.append(
+                        _finding(rule_id, algorithm, family, profile, place, len(findings), **extra)
+                    )
     findings.sort(
         key=lambda item: (item.location.path, item.location.line or 0, item.rule_id, item.id)
     )
-    return findings
+    return IngestResult(findings, not_shown)
