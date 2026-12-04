@@ -23,7 +23,7 @@ from pqmigrate import cli_sign
 from pqmigrate.cli import cli
 from pqmigrate.ingest import read_cbom
 from pqmigrate.report import render_text
-from pqmigrate.report.cbom import render_cbom
+from pqmigrate.report.cbom import build_cbom, render_cbom
 from pqmigrate.report.html import render_html
 from pqmigrate.report.sarif import render_sarif
 from pqmigrate.scan import scan_report
@@ -475,6 +475,41 @@ class DamagedCertificateTests(TemporaryRoot):
         )
         self.write("crl.der", b"\x30\x82\x01\x00" + bytes(40))
         self.assertEqual(self.gaps(), ([], {}))
+
+
+class ScanPlusIngestOfTheSameTreeTests(TemporaryRoot):
+    """E26: scanning a tree together with its own CBOM gives unique bom-refs."""
+
+    def test_own_findings_are_not_repeated(self):
+        self.write("tree/app.py", PYTHON_RSA)
+        self.write("tree/tests/server.pem", pem_private_key())
+        cbom = self.root / "tree" / "pqmigrate.cdx.json"
+        tree = str(self.root / "tree")
+        made = CliRunner().invoke(cli, ["scan", tree, "--format", "cbom", "--output", str(cbom)])
+        self.assertEqual(made.exit_code, 0, made.output)
+        alone = json.loads(CliRunner().invoke(cli, ["scan", tree, "--format", "json"]).output)
+        result = CliRunner().invoke(cli, ["scan", tree, "--ingest", str(cbom), "--format", "cbom"])
+        document = valid_cbom(result.output)
+        refs = [item["bom-ref"] for item in document["components"]]
+        self.assertEqual(len(refs), len(set(refs)))
+        self.assertEqual(len(refs), len(alone["findings"]))
+        merged = json.loads(
+            CliRunner()
+            .invoke(cli, ["scan", tree, "--ingest", str(cbom), "--format", "json"])
+            .output
+        )
+        self.assertEqual(merged["findings"], alone["findings"])
+        self.assertEqual(merged["summary"]["downgraded_in_tests"], 1)
+
+    def test_a_repeated_finding_gets_a_numbered_ref(self):
+        self.write("app.py", PYTHON_RSA)
+        result = scan_report(self.root)
+        doubled = build_cbom(
+            type(result)(result.findings * 2, result.scanned_files, result.skip_reasons)
+        )
+        refs = [item["bom-ref"] for item in doubled["components"]]
+        self.assertEqual(refs[1], refs[0] + ":2")
+        self.assertEqual(len(set(refs)), 2)
 
 
 if __name__ == "__main__":

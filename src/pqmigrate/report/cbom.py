@@ -122,8 +122,22 @@ def build_cbom(result: ScanResult) -> dict:
                 ),
             ],
         },
-        "components": [_component(item) for item in result.findings],
+        "components": _unique_refs([_component(item) for item in result.findings]),
     }
+
+
+def _unique_refs(components: list[dict]) -> list[dict]:
+    """CycloneDX requires bom-refs to be unique. Findings normally have distinct ids; if a
+    caller passes the same finding twice, later copies get a numbered ref."""
+    seen: dict[str, int] = {}
+    for component in components:
+        reference = component["bom-ref"]
+        if reference in seen:
+            seen[reference] += 1
+            component["bom-ref"] = f"{reference}:{seen[reference]}"
+        else:
+            seen[reference] = 1
+    return components
 
 
 def render_cbom(result: ScanResult) -> str:

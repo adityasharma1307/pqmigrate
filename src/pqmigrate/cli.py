@@ -70,8 +70,11 @@ def scan_command(
             raise click.ClickException("The --ingest file does not exist.") from None
         except (OSError, ValueError):
             raise click.ClickException("Could not ingest the CBOM file.") from None
+        # A CBOM of the same tree repeats the scan's own findings; keep one of each (same id).
+        scanned_ids = {item.id for item in result.findings}
+        added = [item for item in imported.findings if item.id not in scanned_ids]
         findings = sorted(
-            [*result.findings, *imported.findings],
+            [*result.findings, *added],
             key=lambda item: (
                 item.location.path,
                 item.location.line or 0,
@@ -84,7 +87,7 @@ def scan_command(
             findings=findings,
             ingest_not_shown=imported.not_shown,
             downgraded_in_tests=result.downgraded_in_tests
-            + sum(item.id in imported.downgraded_in_tests for item in imported.findings),
+            + sum(item.id in imported.downgraded_in_tests for item in added),
         )
     if output_format == "text":
         report = render_text(result, verbose=verbose)
