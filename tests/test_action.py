@@ -31,6 +31,18 @@ class ActionDefinitionTests(unittest.TestCase):
         self.assertIn("allow-skips", text)
         self.assertIn("--allow-skips", text)
 
+    def test_sarif_is_written_under_runner_temp_and_preexisting_paths_are_removed(self):
+        text = (ROOT / "action.yml").read_text(encoding="utf-8")
+        self.assertIn('rm -f -- "$SARIF_FILE"', text)
+        self.assertIn('echo "sarif-file=$SARIF_FILE"', text)
+        self.assertIn('SARIF_FILE="$temp/$name"', text)
+        self.assertIn('temp="${RUNNER_TEMP%/}"', text)
+        self.assertNotIn('SARIF_FILE="${WORKSPACE%/}/$SARIF_FILE"', text)
+        self.assertIn("sarif_file: ${{ steps.scan.outputs.sarif-file }}", text)
+        self.assertNotIn("sarif_file: ${{ inputs.sarif-file }}", text)
+        self.assertIn("value: ${{ steps.scan.outputs.sarif-file }}", text)
+        self.assertIn("default: pqmigrate.sarif", text)
+
     def test_apply_fail_on_names_the_reason(self):
         text = (ROOT / "action.yml").read_text(encoding="utf-8")
         self.assertIn("fail-reason", text)

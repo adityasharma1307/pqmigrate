@@ -17,7 +17,11 @@ inputs:
     description: When fail-on is set, still succeed if the only reason to fail is that some files could not be scanned.
     default: "false"
   sarif-file:
-    description: Where to write the SARIF report, relative to the workspace unless absolute.
+    description: >-
+      File name for the SARIF report. The action always writes it under the
+      runner temporary directory, never the repository checkout. A relative
+      path or an absolute path outside that directory is reduced to its base
+      name.
     default: pqmigrate.sarif
   upload-sarif:
     description: Upload the SARIF report to GitHub code scanning. Needs `security-events write`.
@@ -30,8 +34,8 @@ inputs:
     default: "3.12"
 outputs:
   sarif-file:
-    description: Path of the SARIF report, as given in the input.
-    value: ${{ inputs.sarif-file }}
+    description: Absolute path of the SARIF report, written under the runner temporary directory.
+    value: ${{ steps.scan.outputs.sarif-file }}
   exit-code:
     description: 0 when fail-on did not trip, 1 when it did (see fail-reason).
     value: ${{ steps.scan.outputs.exit-code }}
@@ -76,10 +80,22 @@ runs:
           /* | [A-Za-z]:[\\/]*) ;;
           *) SCAN_PATH="${WORKSPACE%/}/$SCAN_PATH" ;;
         esac
+        # Always write under RUNNER_TEMP. A relative name, or an absolute path
+        # outside that directory, is reduced to its base name so a checkout
+        # path is never used.
+        temp="${RUNNER_TEMP%/}"
+        temp="${temp//\\//}"
+        SARIF_FILE="${SARIF_FILE//\\//}"
         case "$SARIF_FILE" in
-          /* | [A-Za-z]:[\\/]*) ;;
-          *) SARIF_FILE="${WORKSPACE%/}/$SARIF_FILE" ;;
+          "$temp"/*) ;;
+          *)
+            name=$(basename -- "$SARIF_FILE")
+            case "$name" in "" | . | / | \\ ) name="pqmigrate.sarif" ;; esac
+            SARIF_FILE="$temp/$name"
+            ;;
         esac
+        # Remove a pre-existing file or symlink without following the link.
+        rm -f -- "$SARIF_FILE"
         args=(scan "$SCAN_PATH" --format sarif --output "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
         if [ "$ALLOW_SKIPS" = "true" ]; then args+=(--allow-skips); fi
@@ -100,6 +116,9 @@ runs:
           fi
         fi
         echo "fail-reason=$reason" >> "$GITHUB_OUTPUT"
+        if [ -s "$SARIF_FILE" ]; then
+          echo "sarif-file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
+        fi
         # Exit 1 means "threshold met" only when the report was written.
         if [ "$code" -gt 1 ] || { [ "$code" -eq 1 ] && [ ! -s "$SARIF_FILE" ]; }; then
           exit "$code"
@@ -109,7 +128,7 @@ runs:
       if: ${{ inputs.upload-sarif == 'true' }}
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
-        sarif_file: ${{ inputs.sarif-file }}
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
         category: ${{ inputs.category }}
     - name: Apply fail-on
       if: ${{ steps.scan.outputs.exit-code == '1' }}
