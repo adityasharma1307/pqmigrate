@@ -110,6 +110,16 @@ def build_cbom(result: ScanResult) -> dict:
                     }
                     for path, reason in result.skipped_paths
                 ),
+                # Disclosure only: never read back by --ingest and never a --fail-on failure.
+                {
+                    "name": "pqmigrate:ignored_directories",
+                    "value": str(len(result.ignored_directories)),
+                },
+                {"name": "pqmigrate:archives_not_unpacked", "value": str(len(result.archives))},
+                *(
+                    {"name": "pqmigrate:archive-not-unpacked", "value": safe_text(path)}
+                    for path in result.archives
+                ),
             ],
         },
         "components": [_component(item) for item in result.findings],

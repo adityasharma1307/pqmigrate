@@ -1,7 +1,13 @@
 """SARIF 2.1.0 output for code-scanning tools."""
 
 from pqmigrate.model import Finding
-from pqmigrate.report import MAX_TEXT_SKIPS, dumps_safe, reason_text
+from pqmigrate.report import (
+    MAX_TEXT_SKIPS,
+    coverage_note_line,
+    coverage_notes,
+    dumps_safe,
+    reason_text,
+)
 from pqmigrate.report._common import TOOL_NAME, TOOL_URI, path_uri, safe_text, tool_version
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
@@ -103,6 +109,11 @@ def build_sarif(result: ScanResult) -> dict:
                                 "message": {"text": (f"{safe_text(path)}: {reason_text(reason)}")},
                             }
                             for path, reason in result.coverage_gaps[:MAX_TEXT_SKIPS]
+                        ]
+                        + [
+                            {"level": "note", "message": {"text": note}}
+                            for note in (coverage_note_line(result),)
+                            if note is not None
                         ],
                     }
                 ],
@@ -119,6 +130,7 @@ def build_sarif(result: ScanResult) -> dict:
                         for path, reason in result.coverage_gaps
                     ],
                     "downgraded_in_tests": result.downgraded_in_tests,
+                    "coverage_notes": coverage_notes(result, safe_text),
                 },
             }
         ],

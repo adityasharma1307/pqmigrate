@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from pqmigrate.model import Finding
-from pqmigrate.report import MAX_TEXT_SKIPS, _citations, reason_text
+from pqmigrate.report import MAX_TEXT_SKIPS, _citations, coverage_note_line, reason_text
 from pqmigrate.report._common import safe_text, tool_version
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
@@ -179,6 +179,16 @@ def render_html(result: ScanResult) -> str:
                 parts.append(f'<p class="muted">(+{omitted} more; --format json lists all)</p>')
     else:
         parts.append('<p class="muted">None.</p>')
+    if (note := coverage_note_line(result)) is not None:
+        parts.append("<h2>Not looked inside</h2>")
+        parts.append(f"<p>{_text(note)}</p>")
+        listed = [*result.ignored_directories, *result.archives]
+        parts.append("<ul>")
+        parts.extend(f'<li class="path">{_text(path)}</li>' for path in listed[:MAX_TEXT_SKIPS])
+        parts.append("</ul>")
+        if len(listed) > MAX_TEXT_SKIPS:
+            omitted = len(listed) - MAX_TEXT_SKIPS
+            parts.append(f'<p class="muted">(+{omitted} more; --format json lists all)</p>')
     cited = _citations(findings)
     if cited:
         sources = load_rules().sources

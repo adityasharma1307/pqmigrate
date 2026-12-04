@@ -91,7 +91,8 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         skipped_paths.append((location, reason))
 
     for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
-        if location.lower().endswith(ARCHIVE_SUFFIXES):
+        archive = location.lower().endswith(ARCHIVE_SUFFIXES)
+        if archive:
             archives.append(location)
         assets: list[Finding] = []
         source: list[Finding] = []
@@ -109,7 +110,9 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         except Exception as error:  # noqa: BLE001
             failure = failure or error
         else:
-            if failure is None:
+            # An archive is read as bytes but not unpacked, so it is listed as not looked
+            # inside rather than counted as scanned.
+            if failure is None and not archive:
                 scanned += 1
         if failure is not None:
             # Only the exception class is kept: its message can quote file content.

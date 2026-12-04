@@ -51,7 +51,9 @@ class ScanTests(unittest.TestCase):
         )
         self.assertEqual([item.location.path for item in scan(self.root)], ["sub/source.py"])
         report = scan_report(self.root)
-        self.assertEqual(report.scanned_files, 3)
+        # archive.zip is read but not unpacked, so it is listed, not counted as scanned (E25).
+        self.assertEqual(report.scanned_files, 2)
+        self.assertEqual(report.archives, ("archive.zip",))
         self.assertEqual(report.skip_reasons, {"ignored_path": 2, "oversized": 2})
 
     def test_regular_file_boundary(self):

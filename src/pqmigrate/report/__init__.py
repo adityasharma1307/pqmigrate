@@ -82,11 +82,7 @@ def render_json(result: ScanResult) -> str:
                 {"path": path, "reason": reason} for path, reason in result.skipped_paths
             ],
             # Not scanned by design; listed so the gap is visible, never a --fail-on failure.
-            "coverage_notes": {
-                "ignored_directories": list(result.ignored_directories),
-                "archives_not_unpacked": list(result.archives),
-                "fails_fail_on": False,
-            },
+            "coverage_notes": coverage_notes(result),
             "sources": {key: asdict(sources[key]) for key in _citations(result.findings)},
         }
     )
@@ -148,6 +144,16 @@ def downgraded_text(count: int) -> str:
         f"{count} static test key{'s' if count != 1 else ''} or certificate"
         f"{'s' if count != 1 else ''} under tests or fixtures lowered to info"
     )
+
+
+def coverage_notes(result: ScanResult, text=str) -> dict:
+    """Ignored directories and archives not unpacked, for machine-readable reports. These are
+    disclosure only: they never fail --fail-on, and CBOM ingest never reads them back."""
+    return {
+        "ignored_directories": [text(path) for path in result.ignored_directories],
+        "archives_not_unpacked": [text(path) for path in result.archives],
+        "fails_fail_on": False,
+    }
 
 
 def coverage_note_line(result: ScanResult) -> str | None:

@@ -12,12 +12,43 @@ from unittest import mock
 from click.testing import CliRunner
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from jsonschema import Draft4Validator, Draft7Validator
+from referencing import Registry, Resource
 
 from pqmigrate import cli_sign
 from pqmigrate.cli import cli
+from pqmigrate.ingest import read_cbom
+from pqmigrate.report import render_text
+from pqmigrate.report.cbom import render_cbom
+from pqmigrate.report.html import render_html
+from pqmigrate.report.sarif import render_sarif
 from pqmigrate.scan import scan_report
 
 REAL_PYTHON = sys.executable
+SCHEMAS = Path(__file__).parent / "schemas"
+
+
+def _schema(name: str) -> dict:
+    return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
+
+
+def valid_cbom(text: str) -> dict:
+    bom = _schema("bom-1.6.schema.json")
+    resources = [
+        (schema["$id"], Resource.from_contents(schema))
+        for schema in (bom, _schema("spdx.schema.json"), _schema("jsf-0.82.schema.json"))
+    ]
+    document = json.loads(text)
+    Draft7Validator(bom, registry=Registry().with_resources(resources)).validate(document)
+    return document
+
+
+def valid_sarif(text: str) -> dict:
+    document = json.loads(text)
+    Draft4Validator(_schema("sarif-schema-2.1.0.json")).validate(document)
+    return document
+
+
 PYTHON_RSA = (
     "from cryptography.hazmat.primitives.asymmetric import rsa\n"
     "k = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
@@ -231,6 +262,79 @@ class PathKindBelowRootTests(TemporaryRoot):
         self.write("app.py", PYTHON_RSA)
         summary = json.loads(self.scan(self.root, "--format", "json").output)["summary"]
         self.assertNotIn("downgraded_in_tests", summary)
+
+
+class CoverageNotesInEveryFormatTests(TemporaryRoot):
+    """E25: archives not unpacked and ignored directories appear in SARIF, HTML and CBOM,
+    archives are not counted as scanned, and ingest never reads the notes back."""
+
+    ARCHIVES = ["dist/app.jar", "dist/bundle.whl", "dist/bundle.zip"]
+
+    def setUp(self):
+        super().setUp()
+        for name in self.ARCHIVES:
+            self.write(name, b"PK\x03\x04" + bytes(40))
+        self.write("src/node_modules/hidden.py", PYTHON_RSA)
+        self.write("src/main.py", "print('hi')\n")
+
+    def test_archives_are_not_counted_as_scanned(self):
+        report = scan_report(self.root)
+        self.assertEqual(report.scanned_files, 1)
+        self.assertEqual(sorted(report.archives), self.ARCHIVES)
+        self.assertTrue(render_text(report).startswith("Scanned 1 file, skipped 1"))
+
+    def test_sarif_lists_the_notes_in_run_properties_and_a_notification(self):
+        run = valid_sarif(render_sarif(scan_report(self.root)))["runs"][0]
+        notes = run["properties"]["coverage_notes"]
+        self.assertEqual(sorted(notes["archives_not_unpacked"]), self.ARCHIVES)
+        self.assertEqual(notes["ignored_directories"], ["src/node_modules"])
+        self.assertIs(notes["fails_fail_on"], False)
+        messages = [
+            (item["level"], item["message"]["text"])
+            for item in run["invocations"][0]["toolExecutionNotifications"]
+        ]
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0][0], "note")
+        self.assertIn(
+            "1 ignored directory (node_modules) and 3 archives not unpacked", messages[0][1]
+        )
+
+    def test_html_lists_the_notes(self):
+        html = render_html(scan_report(self.root))
+        self.assertIn("<h2>Not looked inside</h2>", html)
+        for path in [*self.ARCHIVES, "src/node_modules"]:
+            self.assertIn(path, html)
+
+    def test_cbom_metadata_lists_the_notes(self):
+        document = valid_cbom(render_cbom(scan_report(self.root)))
+        properties = [(row["name"], row["value"]) for row in document["metadata"]["properties"]]
+        self.assertIn(("pqmigrate:archives_not_unpacked", "3"), properties)
+        self.assertIn(("pqmigrate:ignored_directories", "1"), properties)
+        listed = sorted(
+            value for name, value in properties if name == "pqmigrate:archive-not-unpacked"
+        )
+        self.assertEqual(listed, self.ARCHIVES)
+
+    def test_no_notification_or_html_section_without_notes(self):
+        self.write("other/main.py", "print('hi')\n")
+        report = scan_report(self.root / "other")
+        run = valid_sarif(render_sarif(report))["runs"][0]
+        self.assertEqual(run["invocations"][0]["toolExecutionNotifications"], [])
+        self.assertNotIn("Not looked inside", render_html(report))
+
+    def test_ingest_does_not_read_the_notes_back(self):
+        self.write("src/server.pem", pem_private_key())
+        document = valid_cbom(render_cbom(scan_report(self.root)))
+        honest = self.write("honest.cdx.json", json.dumps(document))
+        document["metadata"]["properties"] = [
+            {"name": "pqmigrate:archives_not_unpacked", "value": "0"},
+            {"name": "pqmigrate:fails_fail_on", "value": "true"},
+            {"name": "pqmigrate:severity", "value": "info"},
+            {"name": "pqmigrate:archive-not-unpacked", "value": "src/server.pem"},
+        ]
+        forged = self.write("forged.cdx.json", json.dumps(document))
+        self.assertEqual(read_cbom(forged), read_cbom(honest))
+        self.assertEqual([item.severity for item in read_cbom(forged).findings], ["medium"])
 
 
 if __name__ == "__main__":
