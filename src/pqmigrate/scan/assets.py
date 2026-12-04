@@ -112,6 +112,26 @@ class PartlyUnreadable(Exception):
         self.error_name = error_name
 
 
+_BASE64_BODY = re.compile(rb"[A-Za-z0-9+/=]{44,}")
+# Whole-file DER that fails to parse is a gap only under a certificate name (not .der,
+# which is also used for CRLs, PKCS#7 and parameters).
+_CERT_SUFFIXES = (".crt", ".cer")
+
+
+def _der_payload(block: bytes) -> bool:
+    """Whether a PEM block's body is real base64 of a DER SEQUENCE, so a parse failure means
+    damaged certificate data (truncated, bad length) rather than a placeholder like MIIB...."""
+    lines = block.splitlines()[1:-1]
+    body = b"".join(line.strip() for line in lines if b":" not in line)
+    if not _BASE64_BODY.fullmatch(body):
+        return False
+    try:
+        decoded = base64.b64decode(body.rstrip(b"=") + b"=" * (-len(body.rstrip(b"=")) % 4))
+    except (binascii.Error, ValueError):
+        return False
+    return decoded[:1] == b"\x30"
+
+
 class _UnreadableBlock(Exception):
     def __init__(self, error_name: str) -> None:
         super().__init__(error_name)
@@ -273,7 +293,10 @@ def _pem(
             try:
                 cert = x509.load_pem_x509_certificate(block)
                 return _certificate(cert, path, line, offset, rules)
-            except _LOAD_ERRORS:
+            except _LOAD_ERRORS as error:
+                if _der_payload(block):
+                    # Truncated or bad-length certificate data: a gap, not silence (E29).
+                    raise _UnreadableBlock(type(error).__name__) from None
                 raise
             except Exception as error:  # noqa: BLE001 - only this block is lost (E24)
                 raise _UnreadableBlock(type(error).__name__) from None
@@ -338,6 +361,8 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
             pass
         if (finding := _der(data, path, rules)) is not None:
             return [finding]
+        if path.lower().endswith(_CERT_SUFFIXES):
+            raise PartlyUnreadable([], "ValueError")
     if b"\0" in data:
         return []
 

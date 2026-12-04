@@ -428,5 +428,54 @@ class BundleWithOneBadCertificateTests(TemporaryRoot):
         self.assertIn("could not be analysed (InvalidVersion)", result.output)
 
 
+class DamagedCertificateTests(TemporaryRoot):
+    """E29: truncated or bad-length certificate data is a coverage gap, not silence."""
+
+    def gaps(self):
+        report = scan_report(self.root)
+        return report.findings, dict(report.coverage_gaps)
+
+    def test_truncated_and_bad_length_pem_certificates_are_gaps(self):
+        der = certificate_der()
+        negative = der[:1] + b"\x84\xff\xff\xff\xff" + der[4:]
+        indefinite = der[:1] + b"\x80" + der[4:]
+        for name, data in (
+            ("truncated.crt", der[:-40]),
+            ("negative.crt", negative),
+            ("indefinite.crt", indefinite),
+        ):
+            self.write(f"pem/{name}", pem("CERTIFICATE", data))
+        findings, gaps = self.gaps()
+        self.assertEqual(findings, [])
+        self.assertEqual(
+            gaps,
+            {
+                "pem/truncated.crt": "analysis_error:ValueError",
+                "pem/negative.crt": "analysis_error:ValueError",
+                "pem/indefinite.crt": "analysis_error:ValueError",
+            },
+        )
+
+    def test_a_truncated_der_certificate_file_is_a_gap(self):
+        self.write("server.crt", certificate_der()[:-40])
+        self.assertEqual(self.gaps()[1], {"server.crt": "analysis_error:ValueError"})
+
+    def test_a_truncated_certificate_keeps_the_good_one_beside_it(self):
+        good = certificate_der()
+        self.write("bundle.pem", pem("CERTIFICATE", good) + pem("CERTIFICATE", good[:-40]))
+        findings, gaps = self.gaps()
+        self.assertEqual([item.location.line for item in findings], [1])
+        self.assertEqual(gaps, {"bundle.pem": "analysis_error:ValueError"})
+
+    def test_placeholders_and_other_der_files_stay_quiet(self):
+        self.write(
+            "README.md",
+            "-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----\n"
+            "-----BEGIN CERTIFICATE-----\n<your certificate here>\n-----END CERTIFICATE-----\n",
+        )
+        self.write("crl.der", b"\x30\x82\x01\x00" + bytes(40))
+        self.assertEqual(self.gaps(), ([], {}))
+
+
 if __name__ == "__main__":
     unittest.main()
