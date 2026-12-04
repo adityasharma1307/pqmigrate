@@ -70,6 +70,12 @@ def render_json(result: ScanResult) -> str:
                     if result.ingest_not_shown
                     else {}
                 ),
+                # Present only when static test keys or certificates were lowered to info.
+                **(
+                    {"downgraded_in_tests": result.downgraded_in_tests}
+                    if result.downgraded_in_tests
+                    else {}
+                ),
             },
             "findings": [asdict(item) for item in result.findings],
             "skipped_paths": [
@@ -137,6 +143,13 @@ def not_shown_line(count: int) -> str:
     )
 
 
+def downgraded_text(count: int) -> str:
+    return (
+        f"{count} static test key{'s' if count != 1 else ''} or certificate"
+        f"{'s' if count != 1 else ''} under tests or fixtures lowered to info"
+    )
+
+
 def coverage_note_line(result: ScanResult) -> str | None:
     """One line on what is never looked at by design: ignored directories and archives."""
     parts = []
@@ -175,7 +188,10 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
             f"{count} {reason_text(reason)}" for reason, count in result.skip_reasons.items()
         )
     count = len(result.findings)
-    lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
+    findings = f"{count} finding{'s' if count != 1 else ''}"
+    if result.downgraded_in_tests:
+        findings += f" ({downgraded_text(result.downgraded_in_tests)})"
+    lines = [summary + ".", findings + "."]
     if result.ingest_not_shown:
         lines.append(not_shown_line(result.ingest_not_shown))
     if (note := coverage_note_line(result)) is not None:

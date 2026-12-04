@@ -118,6 +118,7 @@ def build_sarif(result: ScanResult) -> dict:
                         {"path": safe_text(path), "reason": reason}
                         for path, reason in result.coverage_gaps
                     ],
+                    "downgraded_in_tests": result.downgraded_in_tests,
                 },
             }
         ],

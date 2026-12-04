@@ -50,6 +50,8 @@ class ScanResult:
     archives: tuple[str, ...] = ()
     # Ingested CBOM findings dropped by the ingest cap (pqmigrate.ingest.MAX_INGESTED_FINDINGS).
     ingest_not_shown: int = 0
+    # Static key or certificate findings under a test or fixture path lowered to info.
+    downgraded_in_tests: int = 0
 
     @property
     def coverage_gaps(self) -> tuple[tuple[str, str], ...]:

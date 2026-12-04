@@ -1,5 +1,6 @@
 """Regression tests for the third edge review (E20-E29)."""
 
+import json
 import os
 import sys
 import tempfile
@@ -9,12 +10,26 @@ from pathlib import Path
 from unittest import mock
 
 from click.testing import CliRunner
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 from pqmigrate import cli_sign
 from pqmigrate.cli import cli
 from pqmigrate.scan import scan_report
 
 REAL_PYTHON = sys.executable
+PYTHON_RSA = (
+    "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+    "k = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
+)
+
+
+def pem_private_key() -> bytes:
+    return ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
 
 
 class TemporaryRoot(unittest.TestCase):
@@ -132,6 +147,90 @@ class QknotNotFromPathTests(TemporaryRoot):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertTrue((own.parent / "RAN").exists())
         self.assertFalse((planted.parent / "RAN").exists())
+
+
+class PathKindBelowRootTests(TemporaryRoot):
+    """E20: path kind comes from the path below the scan root, never from its parents,
+    and the number of findings lowered to info is reported."""
+
+    def scan(self, root, *extra):
+        return CliRunner().invoke(cli, ["scan", str(root), "--fail-on", "low", *extra])
+
+    def test_a_repository_inside_a_directory_named_tests_keeps_its_severity(self):
+        for parent in ("tests", "spec", "fixtures"):
+            repo = self.root / parent / "repo"
+            self.write(f"{parent}/repo/server.pem", pem_private_key())
+            self.write(f"{parent}/repo/app.py", PYTHON_RSA)
+            with self.subTest(parent=parent):
+                result = scan_report(repo)
+                self.assertEqual({item.path_kind for item in result.findings}, {"product"})
+                self.assertNotIn("info", {item.severity for item in result.findings})
+                self.assertEqual(result.downgraded_in_tests, 0)
+                self.assertEqual(self.scan(repo).exit_code, 1)
+
+    def test_a_repository_named_spec_keeps_its_severity(self):
+        repo = self.root / "spec" / "spec"
+        self.write("spec/spec/src/server.pem", pem_private_key())
+        result = scan_report(repo)
+        self.assertEqual([item.severity for item in result.findings], ["medium"])
+        self.assertEqual(self.scan(repo).exit_code, 1)
+
+    def test_an_api_call_in_a_test_named_file_keeps_its_severity(self):
+        self.write("src/test_x.py", PYTHON_RSA)
+        result = scan_report(self.root)
+        self.assertEqual(
+            [(item.path_kind, item.severity) for item in result.findings], [("test", "medium")]
+        )
+        self.assertEqual(result.downgraded_in_tests, 0)
+        output = self.scan(self.root)
+        self.assertEqual(output.exit_code, 1)
+        self.assertIn("1 finding.", output.output)
+
+    def test_a_key_under_tests_below_the_root_is_lowered_and_counted(self):
+        self.write("tests/server.pem", pem_private_key())
+        self.write("tests/fixtures/client.pem", pem_private_key())
+        self.write("app.py", PYTHON_RSA)
+        result = scan_report(self.root)
+        lowered = {(item.location.path, item.severity) for item in result.findings}
+        self.assertEqual(
+            lowered,
+            {
+                ("app.py", "medium"),
+                ("tests/server.pem", "info"),
+                ("tests/fixtures/client.pem", "info"),
+            },
+        )
+        self.assertEqual(result.downgraded_in_tests, 2)
+        text = self.scan(self.root).output
+        self.assertIn(
+            "3 findings (2 static test keys or certificates under tests or fixtures lowered "
+            "to info).",
+            text,
+        )
+        summary = json.loads(self.scan(self.root, "--format", "json").output)["summary"]
+        self.assertEqual(summary["downgraded_in_tests"], 2)
+        sarif = json.loads(self.scan(self.root, "--format", "sarif").output)
+        self.assertEqual(sarif["runs"][0]["properties"]["downgraded_in_tests"], 2)
+
+    def test_ingested_keys_under_tests_are_counted(self):
+        self.write("tree/tests/server.pem", pem_private_key())
+        cbom = self.root / "out.cdx.json"
+        made = CliRunner().invoke(
+            cli, ["scan", str(self.root / "tree"), "--format", "cbom", "--output", str(cbom)]
+        )
+        self.assertEqual(made.exit_code, 0, made.output)
+        (self.root / "empty").mkdir()
+        result = CliRunner().invoke(
+            cli, ["scan", str(self.root / "empty"), "--ingest", str(cbom), "--format", "json"]
+        )
+        report = json.loads(result.output)
+        self.assertEqual([item["severity"] for item in report["findings"]], ["info"])
+        self.assertEqual(report["summary"]["downgraded_in_tests"], 1)
+
+    def test_nothing_lowered_adds_no_summary_key(self):
+        self.write("app.py", PYTHON_RSA)
+        summary = json.loads(self.scan(self.root, "--format", "json").output)["summary"]
+        self.assertNotIn("downgraded_in_tests", summary)
 
 
 if __name__ == "__main__":

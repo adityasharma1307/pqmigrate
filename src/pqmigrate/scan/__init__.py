@@ -82,6 +82,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     skipped_paths: list[tuple[str, str]] = []
     archives: list[str] = []
     scanned = 0
+    downgraded = 0
 
     def skip(reason: str) -> None:
         counters[reason] += 1
@@ -89,7 +90,6 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     def skip_path(location: str, reason: str) -> None:
         skipped_paths.append((location, reason))
 
-    root_parts = tuple(part.lower() for part in path.absolute().parts)
     for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
         if location.lower().endswith(ARCHIVE_SUFFIXES):
             archives.append(location)
@@ -116,10 +116,15 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
             skip(ANALYSIS_ERROR)
             skip_path(location, f"{ANALYSIS_ERROR}:{type(failure).__name__}")
         if assets or source:
-            kind = _path_kind(root_parts + tuple(location.lower().split("/")))
-            findings.extend(
-                item if kind == "product" else in_tests(item, kind) for item in (*assets, *source)
-            )
+            # Path kind comes from the path below the scan root only: a checkout under
+            # /tmp/tests/ or a repository named spec is not test code.
+            kind = _path_kind(tuple(location.lower().split("/")))
+            for item in (*assets, *source):
+                if kind != "product":
+                    marked = in_tests(item, kind)
+                    downgraded += marked.severity != item.severity
+                    item = marked
+                findings.append(item)
     findings.sort(
         key=lambda finding: (
             finding.location.path,
@@ -134,6 +139,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         dict(sorted(counters.items())),
         tuple(skipped_paths),
         archives=tuple(archives),
+        downgraded_in_tests=downgraded,
     )
 
 

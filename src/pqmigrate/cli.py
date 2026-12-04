@@ -79,7 +79,13 @@ def scan_command(
                 item.id,
             ),
         )
-        result = replace(result, findings=findings, ingest_not_shown=imported.not_shown)
+        result = replace(
+            result,
+            findings=findings,
+            ingest_not_shown=imported.not_shown,
+            downgraded_in_tests=result.downgraded_in_tests
+            + sum(item.id in imported.downgraded_in_tests for item in imported.findings),
+        )
     if output_format == "text":
         report = render_text(result, verbose=verbose)
     else:
