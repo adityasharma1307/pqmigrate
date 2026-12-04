@@ -446,3 +446,37 @@ class ForgedClassificationTests(TemporaryRoot):
         (finding,) = read_cbom(path).findings
         self.assertIsNone(finding.location.line)
         self.assertIsNone(finding.key_size_bits)
+
+
+class ShortAndEncryptedDerTests(TemporaryRoot):
+    """E14: encrypted PKCS#8 DER and DER keys under 128 bytes are reported."""
+
+    def test_short_and_encrypted_der_keys(self):
+        ec_key = ec.generate_private_key(ec.SECP384R1())
+        ed_key = ed25519.Ed25519PrivateKey.generate()
+        encrypted = serialization.BestAvailableEncryption(b"test passphrase")
+        spki = serialization.PublicFormat.SubjectPublicKeyInfo
+        der = serialization.Encoding.DER
+        pkcs8 = serialization.PrivateFormat.PKCS8
+        self.write("p384.der", ec_key.public_key().public_bytes(der, spki))
+        self.write("ed25519.pub", ed_key.public_key().public_bytes(der, spki))
+        self.write("ed25519.key", ed_key.private_bytes(der, pkcs8, serialization.NoEncryption()))
+        self.write("ec_encrypted.der", ec_key.private_bytes(der, pkcs8, encrypted))
+        self.write("ed_encrypted.der", ed_key.private_bytes(der, pkcs8, encrypted))
+        found = {item.location.path: item for item in scan_report(self.root).findings}
+        self.assertEqual(found["p384.der"].rule_id, "asset.ec.key")
+        self.assertEqual(found["ed25519.pub"].rule_id, "asset.ed25519.key")
+        self.assertEqual(found["ed25519.key"].rule_id, "asset.ed25519.key")
+        for name in ("ec_encrypted.der", "ed_encrypted.der"):
+            self.assertEqual(found[name].rule_id, "asset.unknown.key")
+            self.assertEqual(found[name].evidence_kind, "der_key")
+        self.assertEqual(len(found), 5)
+
+    def test_short_sequences_that_are_not_keys_are_not_reported(self):
+        self.write("noise.bin", bytes([0x30, 0x05, 1, 2, 3, 4, 5]))
+        self.write("zero.txt", "0\nsome notes")
+        self.write(
+            "oid_only.bin", bytes([0x30, 0x0D]) + bytes.fromhex("06092a864886f70d01050d0500")
+        )
+        self.write("truncated.der", bytes([0x30, 0x20]) + bytes(10))
+        self.assertEqual(scan_report(self.root).findings, [])
