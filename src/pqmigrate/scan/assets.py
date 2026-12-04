@@ -102,6 +102,42 @@ for _module, _name, _algorithm, _size in (
         _FIXED_KEYS[_kind] = (_algorithm, _size * 8)
 
 
+class PartlyUnreadable(Exception):
+    """Some key or certificate blocks in a file could not be read. The findings from the
+    blocks that could are kept; the file is still reported as a coverage gap."""
+
+    def __init__(self, findings: list[Finding], error_name: str) -> None:
+        super().__init__(error_name)
+        self.findings = findings
+        self.error_name = error_name
+
+
+_BASE64_BODY = re.compile(rb"[A-Za-z0-9+/=]{44,}")
+# Whole-file DER that fails to parse is a gap only under a certificate name (not .der,
+# which is also used for CRLs, PKCS#7 and parameters).
+_CERT_SUFFIXES = (".crt", ".cer")
+
+
+def _der_payload(block: bytes) -> bool:
+    """Whether a PEM block's body is real base64 of a DER SEQUENCE, so a parse failure means
+    damaged certificate data (truncated, bad length) rather than a placeholder like MIIB...."""
+    lines = block.splitlines()[1:-1]
+    body = b"".join(line.strip() for line in lines if b":" not in line)
+    if not _BASE64_BODY.fullmatch(body):
+        return False
+    try:
+        decoded = base64.b64decode(body.rstrip(b"=") + b"=" * (-len(body.rstrip(b"=")) % 4))
+    except (binascii.Error, ValueError):
+        return False
+    return decoded[:1] == b"\x30"
+
+
+class _UnreadableBlock(Exception):
+    def __init__(self, error_name: str) -> None:
+        super().__init__(error_name)
+        self.error_name = error_name
+
+
 def _key_info(key: object) -> tuple[str, int | None]:
     for kind, algorithm in _KEY_TYPES:
         if isinstance(key, kind):
@@ -254,7 +290,16 @@ def _pem(
 ) -> Finding | None:
     try:
         if label in _CERT_LABELS:
-            return _certificate(x509.load_pem_x509_certificate(block), path, line, offset, rules)
+            try:
+                cert = x509.load_pem_x509_certificate(block)
+                return _certificate(cert, path, line, offset, rules)
+            except _LOAD_ERRORS as error:
+                if _der_payload(block):
+                    # Truncated or bad-length certificate data: a gap, not silence (E29).
+                    raise _UnreadableBlock(type(error).__name__) from None
+                raise
+            except Exception as error:  # noqa: BLE001 - only this block is lost (E24)
+                raise _UnreadableBlock(type(error).__name__) from None
         if label == b"ENCRYPTED PRIVATE KEY":
             # PKCS#8 encryption hides the key algorithm; report that a key is present.
             return _present(UNKNOWN_KEY, path, line, offset, rules)
@@ -316,10 +361,13 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
             pass
         if (finding := _der(data, path, rules)) is not None:
             return [finding]
+        if path.lower().endswith(_CERT_SUFFIXES):
+            raise PartlyUnreadable([], "ValueError")
     if b"\0" in data:
         return []
 
     findings = []
+    unreadable: list[str] = []
     start = None
     offset = 0
     for line, raw in enumerate(io.BytesIO(data), 1):
@@ -330,9 +378,12 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
             if tag == b"BEGIN":
                 start = (label, line, offset) if label in _LABELS else None
             elif start is not None and label == start[0]:
-                finding = _pem(
-                    data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules
-                )
+                try:
+                    finding = _pem(
+                        data[start[2] : offset + len(raw)], label, path, start[1], start[2], rules
+                    )
+                except _UnreadableBlock as error:
+                    unreadable.append(error.error_name)
                 start = None
         elif (
             start is None
@@ -346,6 +397,8 @@ def _detect(data: bytes, path: str, rules: RuleTable) -> list[Finding]:
         if finding is not None:
             findings.append(finding)
         offset += len(raw)
+    if unreadable:
+        raise PartlyUnreadable(findings, unreadable[0])
     return findings
 
 

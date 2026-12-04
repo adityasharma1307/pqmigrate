@@ -359,6 +359,8 @@ class IngestResult:
     findings: list[Finding]
     # Distinct findings beyond MAX_INGESTED_FINDINGS that were dropped.
     not_shown: int = 0
+    # Ids of shown findings lowered to info as static test keys or certificates.
+    downgraded_in_tests: frozenset[str] = frozenset()
 
 
 def ingest_cbom(path: Path | str) -> list[Finding]:
@@ -393,6 +395,7 @@ def read_cbom(path: Path | str) -> IngestResult:
         return _text((linked or target).get("name")) or text
 
     findings: list[Finding] = []
+    downgraded: set[str] = set()
     kept: set[tuple[object, ...]] = set()
     not_shown = 0
 
@@ -416,6 +419,9 @@ def read_cbom(path: Path | str) -> IngestResult:
         if (own := _own_finding(component, places)) is not None:
             if keep(("own", own.id, own.rule_id, own.algorithm, own.location)):
                 findings.append(own)
+                bundled = _bundled(own.rule_id, own.algorithm)
+                if bundled is not None and own.severity != bundled[1].severity:
+                    downgraded.add(own.id)
             continue
         new: list[tuple[str, str, Family, Profile, dict]] = []
         if asset_type == "algorithm":
@@ -496,4 +502,4 @@ def read_cbom(path: Path | str) -> IngestResult:
     findings.sort(
         key=lambda item: (item.location.path, item.location.line or 0, item.rule_id, item.id)
     )
-    return IngestResult(findings, not_shown)
+    return IngestResult(findings, not_shown, frozenset(downgraded))

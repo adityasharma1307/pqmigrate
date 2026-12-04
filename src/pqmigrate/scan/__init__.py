@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pqmigrate.model import Finding, PathKind
 from pqmigrate.rules import load_rules
-from pqmigrate.scan.assets import detect_assets
+from pqmigrate.scan.assets import PartlyUnreadable, detect_assets
 from pqmigrate.scan.config import detect_config
 from pqmigrate.scan.refine import refine_source
 from pqmigrate.scan.result import ANALYSIS_ERROR, ARCHIVE_SUFFIXES, ScanResult, SourceSkipped
@@ -82,6 +82,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     skipped_paths: list[tuple[str, str]] = []
     archives: list[str] = []
     scanned = 0
+    downgraded = 0
 
     def skip(reason: str) -> None:
         counters[reason] += 1
@@ -89,9 +90,9 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     def skip_path(location: str, reason: str) -> None:
         skipped_paths.append((location, reason))
 
-    root_parts = tuple(part.lower() for part in path.absolute().parts)
     for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
-        if location.lower().endswith(ARCHIVE_SUFFIXES):
+        archive = location.lower().endswith(ARCHIVE_SUFFIXES)
+        if archive:
             archives.append(location)
         assets: list[Finding] = []
         source: list[Finding] = []
@@ -99,6 +100,10 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         for detector in (detect_assets, detect_signatures, detect_config):
             try:
                 assets.extend(detector(data, location, rules))
+            except PartlyUnreadable as error:
+                # A bundle with one bad certificate keeps the others and is still a gap.
+                assets.extend(error.findings)
+                failure = failure or error
             except Exception as error:  # noqa: BLE001 - one bad file must not end the scan
                 failure = failure or error
         try:
@@ -109,17 +114,25 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         except Exception as error:  # noqa: BLE001
             failure = failure or error
         else:
-            if failure is None:
+            # An archive is read as bytes but not unpacked, so it is listed as not looked
+            # inside rather than counted as scanned.
+            if failure is None and not archive:
                 scanned += 1
         if failure is not None:
             # Only the exception class is kept: its message can quote file content.
             skip(ANALYSIS_ERROR)
-            skip_path(location, f"{ANALYSIS_ERROR}:{type(failure).__name__}")
+            name = getattr(failure, "error_name", type(failure).__name__)
+            skip_path(location, f"{ANALYSIS_ERROR}:{name}")
         if assets or source:
-            kind = _path_kind(root_parts + tuple(location.lower().split("/")))
-            findings.extend(
-                item if kind == "product" else in_tests(item, kind) for item in (*assets, *source)
-            )
+            # Path kind comes from the path below the scan root only: a checkout under
+            # /tmp/tests/ or a repository named spec is not test code.
+            kind = _path_kind(tuple(location.lower().split("/")))
+            for item in (*assets, *source):
+                if kind != "product":
+                    marked = in_tests(item, kind)
+                    downgraded += marked.severity != item.severity
+                    item = marked
+                findings.append(item)
     findings.sort(
         key=lambda finding: (
             finding.location.path,
@@ -134,6 +147,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
         dict(sorted(counters.items())),
         tuple(skipped_paths),
         archives=tuple(archives),
+        downgraded_in_tests=downgraded,
     )
 
 

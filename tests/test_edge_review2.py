@@ -296,7 +296,8 @@ def plant_qknot(directory: Path) -> Path:
 
 @unittest.skipIf(os.name == "nt", "POSIX launchers and permission bits")
 class QknotLookupTests(TemporaryRoot):
-    """E13: PATH candidates from the artefact's checkout or writable by others never run."""
+    """E13: PATH candidates from the artefact's checkout or writable by others never run
+    (since E22, no PATH candidate runs at all)."""
 
     def setUp(self):
         super().setUp()
@@ -328,7 +329,7 @@ class QknotLookupTests(TemporaryRoot):
                 result = self.sign([planted.parent], cwd)
                 self.assertEqual(result.exit_code, 1, result.output)
                 self.assertIn("--qknot /path/to/qknot", result.output)
-                self.assertIn("inside a git checkout", result.output)
+                self.assertIn("does not search PATH", result.output)
         self.assertFalse((planted.parent / "RAN").exists())
 
     def test_repo_bin_on_path_is_refused_from_a_subdirectory(self):
@@ -343,7 +344,7 @@ class QknotLookupTests(TemporaryRoot):
         self.addCleanup(planted.parent.chmod, 0o755)
         result = self.sign([planted.parent], self.home)
         self.assertEqual(result.exit_code, 1, result.output)
-        self.assertIn("group- or world-writable", result.output)
+        self.assertIn("does not search PATH", result.output)
         self.assertFalse((planted.parent / "RAN").exists())
 
     def test_group_writable_command_is_refused(self):
@@ -353,9 +354,12 @@ class QknotLookupTests(TemporaryRoot):
         self.assertEqual(result.exit_code, 1, result.output)
         self.assertFalse((planted.parent / "RAN").exists())
 
-    def test_safe_path_directory_outside_the_checkout_is_used(self):
+    def test_safe_path_directory_outside_the_checkout_needs_explicit_qknot(self):
         tool = plant_qknot(self.root / "tools")
         result = self.sign([tool.parent], self.home)
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertFalse((tool.parent / "RAN").exists())
+        result = self.sign([tool.parent], self.home, "--qknot", str(tool))
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertTrue((tool.parent / "RAN").exists())
 
