@@ -164,6 +164,28 @@ def _js_regions(tokens: list[Token]) -> tuple[dict[int, int], dict[int, tuple[in
     return pairs, functions
 
 
+_WEB_CRYPTO_OBJECTS = frozenset({"webcrypto", "globalThis.crypto", "node.crypto.webcrypto"})
+
+
+def _web_crypto_source(tokens: list[Token], index: int, scope: "_LexicalScope") -> str | None:
+    """`= <expr>` at index where expr is exactly the Web Crypto object; its resolved name."""
+    if index + 1 >= len(tokens) or tokens[index].text != "=" or tokens[index + 1].kind != "name":
+        return None
+    symbol, end = dotted(tokens, index + 1)
+    if (
+        end < len(tokens)
+        and tokens[end].text not in {";", ","}
+        and (tokens[end].line == tokens[end - 1].line)
+    ):
+        return None
+    root, separator, rest = symbol.partition(".")
+    target = scope.resolve(root)
+    if not target:
+        return None
+    resolved = target + separator + rest
+    return resolved if resolved in _WEB_CRYPTO_OBJECTS else None
+
+
 def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
     builtins = _LexicalScope(
         None,
@@ -211,6 +233,10 @@ def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
                 _bind(binding.names, "require", "")
             if end < len(tokens) and tokens[end].text == "=" and is_crypto_require(tokens, end + 1):
                 pending_requires.append((scope, binding, members))
+            elif (web := _web_crypto_source(tokens, end, scope)) and tokens[i + 1].text == "{":
+                # const { subtle } = globalThis.crypto (or window/self.crypto, crypto)
+                for name, member in members.items():
+                    _bind(binding.names, name, f"{web}.{member}" if member else "")
             else:
                 for name in members:
                     _bind(binding.names, name, "")

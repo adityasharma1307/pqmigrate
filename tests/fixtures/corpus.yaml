@@ -435,6 +435,18 @@ positive:
       def check(key, signature, message, digest):
           key.verify(signature, message, padding.PKCS1v15(), digest)
     findings: [{rule_id: source.rsa.pkcs1v15, line: 3}]
+  - id: js-destructured-subtle
+    path: keys.js
+    content: |
+      const { subtle } = globalThis.crypto;
+      subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    findings: [{rule_id: source.ecdsa, line: 2}]
+  - id: js-destructured-subtle-renamed
+    path: keys.js
+    content: |
+      const { subtle: webSubtle } = window.crypto;
+      webSubtle.generateKey({ name: "RSA-PSS", modulusLength: 2048 }, true, ["sign"]);
+    findings: [{rule_id: source.rsa.signature, line: 2}]
 benign:
   - {id: python-rsa-variable, path: example.py, content: "rsa_customer = 1", findings: []}
   - {id: python-comment, path: example.py, content: "# ed25519 used in a hypothetical example", findings: []}
@@ -750,6 +762,18 @@ benign:
           """A key for the email-verification link table."""
           def __init__(self, token): self.token = token
       VerifyKey("abc123")
+    findings: []
+  - id: js-destructured-subtle-from-theme
+    path: example.js
+    content: |
+      const { subtle } = theme.crypto;
+      subtle.generateKey({ name: "ECDSA" });
+    findings: []
+  - id: js-destructured-from-crypto-call-result
+    path: example.js
+    content: |
+      const { subtle } = loadPalette().crypto;
+      subtle.sign({ name: "RSA-PSS" });
     findings: []
 
 # Arguable cases moved out of benign (CTO review, item 4): each references or builds an
