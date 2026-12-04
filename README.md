@@ -19,7 +19,7 @@ tests excluded, trimmed:
 
 ```text
 $ pqmigrate scan qknot --exclude 'tests/**'
-Scanned 148 files, skipped 4: 1 excluded, 1 ignored path, 2 over 5 MB.
+Scanned 147 files, skipped 4: 1 excluded, 1 ignored path, 2 over 5 MB.
 45 findings.
 Not looked inside: 1 ignored directory (.git) and 1 archive not unpacked; this does not fail --fail-on (--format json lists them).
 
@@ -46,9 +46,10 @@ pqmigrate sign release.tar.gz     # hybrid Ed25519 + ML-DSA signature, made by q
 pqmigrate verify release.tar.gz   # check that signature
 ```
 
-`sign` and `verify` need the signing extra: `pipx inject pqmigrate qknot`. They use
-the `qknot` installed next to the Python that runs pqmigrate, or one on a safe
-`PATH`. Otherwise pass `--qknot /absolute/path/to/qknot`. Signing stays offline
+`sign` and `verify` need the signing extra: `pipx inject pqmigrate qknot`. They
+look for `qknot` only in the environment pqmigrate is installed in. `PATH` is never
+searched, so a `qknot` planted in a repository cannot be picked up. To use one
+installed elsewhere, pass `--qknot /absolute/path/to/qknot`. Signing stays offline
 unless you pass `--allow-network`. [qknot](https://github.com/adityasharma1307/qknot)
 has the details on keys and bundles.
 
@@ -65,10 +66,12 @@ pqmigrate scan . --ingest other.cbom.json         # add another tool's CBOM
 ```
 
 `--fail-on LEVEL` exits 1 if any finding is at or above LEVEL. It also exits 1 if
-any file could not be scanned, unless you pass `--allow-skips`. Archives and
-`node_modules` or `.git` directories are not scanned either, but they do not fail
-`--fail-on`; they are listed under "Not looked inside" and in `coverage_notes` in
-the JSON output. SHA-2 digests are listed at `info`, marked no action needed. The
+any file could not be scanned, unless you pass `--allow-skips`. Archives are not
+unpacked and `node_modules` and `.git` directories are skipped, but neither fails
+`--fail-on`. Every output format lists them (text and HTML under "Not looked
+inside", JSON and SARIF as `coverage_notes`, CBOM as properties). `--output`
+refuses to write through a symbolic link or into a directory reached through one.
+SHA-2 digests are listed at `info`, marked no action needed. The
 text output shows one line per file for them, and `--verbose` shows every use.
 
 ## What it reads
@@ -111,7 +114,8 @@ What it got wrong or missed on these three:
 
 - paramiko has 7 high findings: X25519 and ECDH key exchange in `kex_curve25519.py`
   and `kex_ecdh_nist.py`, and one in `tests/test_kex.py:142`. The test one is a
-  fixed test key, but API calls in test files keep their severity.
+  fixed test key, but API calls in test files keep their severity. The 25 test key
+  files were rated info.
 - It misses paramiko's finite-field Diffie-Hellman in `kex_group14.py` and
   `kex_gex.py` (written as `pow(g, x, p)`), and the algorithm-name tables in
   `transport.py`.
@@ -197,16 +201,19 @@ Known gaps:
   crypto header are not looked at.
 - ML-KEM `encapsulate` and `decapsulate` are not reported separately from key
   generation.
-- Only static key and certificate files under test or fixture paths are lowered to
-  `info`. API calls in those paths keep their severity.
+- Static key and certificate files under `tests` or `fixtures` folders below the
+  scan root are rated `info`, and the report says how many. API calls in those
+  folders keep their severity.
 - `plan` and `--ingest` accept a CBOM up to 8 MB and 10,000 findings (extra
-  findings are dropped with a notice) and recompute severity, so a CBOM cannot
-  lower a finding.
+  findings are dropped with a notice). Severity is recomputed, so a CBOM cannot
+  lower a finding, and ingested findings the scan already reported are dropped.
 - Python files that are too large, too complex or have a syntax error are listed
   as not scanned, with no fallback. They make `--fail-on` fail unless you pass
   `--allow-skips`, as do files over 5 MB.
-- Archives (`.zip`, `.jar`, `.war`, `.whl`, `.tar`, `.tar.gz`) are not opened.
-  `node_modules` and `.git` directories and symlinks are skipped. Certificate trust is not checked.
+- Archives (`.zip`, `.jar`, `.war`, `.whl`, `.tar`, `.tar.gz`) are not opened, and
+  `node_modules` and `.git` directories are skipped. These are reported as not
+  looked inside and do not fail `--fail-on`. Symlinks are skipped. Certificate trust
+  is not checked.
 
 ## Speed
 
