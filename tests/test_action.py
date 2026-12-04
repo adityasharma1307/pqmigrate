@@ -127,7 +127,14 @@ class SarifPathContractTests(unittest.TestCase):
             [bash, "-c", script],
             capture_output=True,
             text=True,
-            env={**os.environ, "RUNNER_TEMP": str(temp), "SARIF_FILE": name},
+            env={
+                **os.environ,
+                "RUNNER_TEMP": str(temp),
+                "SARIF_FILE": name,
+                # Git for Windows rewrites path-like environment values at start-up.
+                # Keep these two exactly as given, so Linux and Windows test the same text.
+                "MSYS2_ENV_CONV_EXCL": "RUNNER_TEMP;SARIF_FILE",
+            },
         )
 
     def test_plain_names_and_directory_parts_end_up_directly_under_temp(self):
@@ -142,7 +149,9 @@ class SarifPathContractTests(unittest.TestCase):
             ):
                 with self.subTest(name=name):
                     completed = self.run_snippet(temp, name)
-                    self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+                    self.assertEqual(
+                        completed.returncode, 0, repr((name, completed.stdout, completed.stderr))
+                    )
                     final = completed.stdout.replace("\\", "/")
                     base = final.rsplit("/", 1)[1]
                     self.assertEqual(os.path.realpath(final), str(temp / base))
@@ -154,7 +163,9 @@ class SarifPathContractTests(unittest.TestCase):
             for name in ("..", "a..b.sarif", "...", "dir/", "", "."):
                 with self.subTest(name=name):
                     completed = self.run_snippet(temp, name)
-                    self.assertEqual(completed.returncode, 1, completed.stdout)
+                    self.assertEqual(
+                        completed.returncode, 1, repr((name, completed.stdout, completed.stderr))
+                    )
                     self.assertIn("::error::", completed.stdout)
 
     def test_a_preexisting_symlink_is_removed_not_followed(self):
