@@ -6,6 +6,8 @@ from pqmigrate.model import Finding
 
 # Skips chosen by the user or by fixed policy; they do not count as coverage gaps.
 POLICY_SKIPS = frozenset({"excluded", "ignored_path", "symlink", "not_regular"})
+# A detector raised on one file; the reason is "analysis_error:<exception class>".
+ANALYSIS_ERROR = "analysis_error"
 
 
 class SourceSkipped(Exception):

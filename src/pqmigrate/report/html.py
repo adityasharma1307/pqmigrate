@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from pqmigrate.model import Finding
-from pqmigrate.report import _REASONS, MAX_TEXT_SKIPS, _citations
+from pqmigrate.report import MAX_TEXT_SKIPS, _citations, reason_text
 from pqmigrate.report._common import safe_text, tool_version
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
@@ -155,7 +155,7 @@ def render_html(result: ScanResult) -> str:
     if result.skip_reasons:
         parts.append("<table><tbody>")
         parts.extend(
-            f"<tr><td>{_text(_REASONS.get(reason, reason))}</td><td>{count}</td></tr>"
+            f"<tr><td>{_text(reason_text(reason))}</td><td>{count}</td></tr>"
             for reason, count in result.skip_reasons.items()
         )
         parts.append("</tbody></table>")
@@ -168,7 +168,7 @@ def render_html(result: ScanResult) -> str:
             parts.extend(
                 "<tr>"
                 f'<td class="path">{_text(path)}</td>'
-                f"<td>{_text(_REASONS.get(reason, reason))}</td>"
+                f"<td>{_text(reason_text(reason))}</td>"
                 f"<td>{'coverage gap' if (path, reason) in gaps else 'policy skip'}</td>"
                 "</tr>"
                 for path, reason in listed

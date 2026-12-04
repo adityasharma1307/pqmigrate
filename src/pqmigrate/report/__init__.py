@@ -12,6 +12,7 @@ from pqmigrate.scan.result import ScanResult
 
 MAX_TEXT_SKIPS = 20
 _REASONS = {
+    "analysis_error": "could not be analysed",
     "changed": "changed during scan",
     "excluded": "excluded",
     "ignored_path": "ignored path",
@@ -25,6 +26,13 @@ _REASONS = {
     "token_limit": "over the source token limit",
     "unreadable": "unreadable",
 }
+
+
+def reason_text(reason: str) -> str:
+    """Readable skip reason; "analysis_error:<class>" keeps the exception class name."""
+    base, _, detail = reason.partition(":")
+    text = _REASONS.get(base, base)
+    return f"{text} ({detail})" if detail else text
 
 
 def _clean(value: object) -> object:
@@ -115,8 +123,7 @@ def coverage_gap_lines(gaps: Sequence[tuple[str, str]]) -> list[str]:
         return []
     lines = ["", "Not scanned, so cryptography here is not reported:"]
     lines.extend(
-        f"{json.dumps(path)}: {_REASONS.get(reason, reason)}"
-        for path, reason in gaps[:MAX_TEXT_SKIPS]
+        f"{json.dumps(path)}: {reason_text(reason)}" for path, reason in gaps[:MAX_TEXT_SKIPS]
     )
     if len(gaps) > MAX_TEXT_SKIPS:
         lines.append(f"(+{len(gaps) - MAX_TEXT_SKIPS} more; --format json lists all)")
@@ -128,8 +135,7 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
     summary = f"Scanned {result.scanned_files} {unit}, skipped {result.skipped}"
     if result.skipped:
         summary += ": " + ", ".join(
-            f"{count} {_REASONS.get(reason, reason)}"
-            for reason, count in result.skip_reasons.items()
+            f"{count} {reason_text(reason)}" for reason, count in result.skip_reasons.items()
         )
     count = len(result.findings)
     lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
