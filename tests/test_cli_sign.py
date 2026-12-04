@@ -85,7 +85,8 @@ class SignTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def fake_qknot(self, exit_code=0, extra_path=()):
-        binary = self.root / "bin"
+        # Installed beside the (patched) interpreter, the only place searched without --qknot.
+        binary = self.root / "pybin"
         log = self.root / "calls.log"
         install_stub(binary, log, exit_code)
         path = os.pathsep.join([*extra_path, str(binary)])
@@ -274,7 +275,7 @@ class SignTests(unittest.TestCase):
             patch.object(cli_sign.sys, "executable", str(python)),
             patch.dict(os.environ, {"PATH": ""}),
         ):
-            self.assertEqual(cli_sign.ADAPTER.locate(self.artefact).parent, venv_bin)
+            self.assertEqual(cli_sign.ADAPTER.locate().parent, venv_bin)
             result = self.runner.invoke(cli, ["verify", str(self.artefact)])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(len(self.calls(log)), 1)
@@ -294,16 +295,14 @@ class SignTests(unittest.TestCase):
     def test_windows_lookup_accepts_only_the_exe_launcher(self):
         # Exercises the Windows branch on any platform: only qknot.exe is looked up, and
         # .cmd/.bat files (run through cmd.exe, which re-parses arguments) are ignored.
-        binary = self.root / "winbin"
+        binary = self.root / "pybin"
         log = self.root / "calls.log"
         with patch.object(cli_sign, "EXECUTABLE_NAMES", ("qknot.exe",)):
-            plant(self.root / "only-batch")
-            (self.root / "only-batch" / "qknot.exe").unlink()
-            with patch.dict(os.environ, {"PATH": str(self.root / "only-batch")}):
-                self.assertIsNone(cli_sign.ADAPTER.locate(self.artefact))
+            plant(binary)
+            (binary / "qknot.exe").unlink()
+            self.assertIsNone(cli_sign.ADAPTER.locate())
             install_stub(binary, log, names=("qknot.exe",))
-            with patch.dict(os.environ, {"PATH": str(binary)}):
-                self.assertEqual(cli_sign.ADAPTER.locate(self.artefact), binary / "qknot.exe")
-                result = self.runner.invoke(cli, ["verify", str(self.artefact)])
+            self.assertEqual(cli_sign.ADAPTER.locate(), binary / "qknot.exe")
+            result = self.runner.invoke(cli, ["verify", str(self.artefact)])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(self.calls(log)[0][0], "verify")

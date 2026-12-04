@@ -6,13 +6,11 @@ script (declared in qknot's pyproject as `qknot = "qknot.cli:app"`) with argumen
 qknot 2.0.0's documented `sign` and `verify` commands.
 
 It never runs `python -m qknot`: that puts the working directory on sys.path and would execute
-a planted `qknot/__main__.py`. Instead the script is found by absolute path, never inside the
-working directory or the artefact's directory (the running interpreter's own bin directory, as
-invoked and not resolved, and its scripts directory are trusted). A PATH entry is used only if it
-is outside the working directory, the artefact's directory and any enclosing git checkout, and
-(on POSIX) the command and its directory are owned by the user or root and not group- or
-world-writable. `--qknot PATH` names the command explicitly. It runs from an empty temporary
-directory with a scrubbed environment.
+a planted `qknot/__main__.py`. Nor does it search PATH, which a checkout can steer (a
+`node_modules/.bin` or a repo `bin` directory). The script is looked up only in the running
+interpreter's own bin directory (as invoked, not resolved) and its scripts directory, where
+`pip install 'pqmigrate[sign]'` puts it. `--qknot PATH` names any other command explicitly. It
+runs from an empty temporary directory with a scrubbed environment.
 Only the hybrid suites qknot ships are offered; there is no SLH-DSA signing backend.
 """
 
@@ -28,11 +26,12 @@ import click
 SUITES = ("ed25519+ml-dsa-87", "ed25519+ml-dsa-65", "ed25519+ml-dsa-44")
 MODES = ("strict", "classical", "pqc")
 MISSING = (
-    "Signing needs the `qknot` command, which was not found in a trusted location. Install the "
-    'signing extra with "pip install \'pqmigrate[sign]\'" (with pipx: "pipx inject '
-    'pqmigrate qknot"), then run this command again. pqmigrate does not run `python -m '
-    "qknot`, because that would execute code from the current directory. To use a qknot you "
-    "trust that is installed elsewhere, pass --qknot /path/to/qknot."
+    "Signing needs the `qknot` command, which was not found in a trusted location: pqmigrate "
+    "looks only beside the Python it runs on, and does not search PATH. Install the signing "
+    'extra with "pip install \'pqmigrate[sign]\'" (with pipx: "pipx inject pqmigrate qknot"), '
+    "then run this command again. pqmigrate does not run `python -m qknot`, because that would "
+    "execute code from the current directory. To use a qknot you trust that is installed "
+    "elsewhere, pass --qknot /path/to/qknot."
 )
 # Environment names that are kept; everything else, including every PYTHON* variable, is dropped.
 _KEEP_ENV = (
@@ -80,30 +79,6 @@ def _find(directory: Path) -> Path | None:
     return None
 
 
-def _inside(path: Path, directory: Path) -> bool:
-    return path == directory or directory in path.parents
-
-
-def _git_roots(start: Path) -> list[Path]:
-    """Every ancestor of START (inclusive) that holds a .git entry: a checkout the scanned
-    or signed content may control."""
-    return [directory for directory in (start, *start.parents) if (directory / ".git").exists()]
-
-
-def _unsafe_ownership(path: Path) -> str | None:
-    """Why the command at PATH (already resolved) or its directory could be replaced by
-    another user, or None. POSIX only; Windows relies on the .exe-only rule."""
-    if os.name == "nt":
-        return None
-    for item in (path, path.parent):
-        info = item.stat()
-        if info.st_uid not in {os.getuid(), 0}:
-            return f"{item} is owned by another user"
-        if info.st_mode & 0o022:
-            return f"{item} is group- or world-writable"
-    return None
-
-
 def _absolute_path_entries() -> list[Path]:
     return [
         Path(entry)
@@ -117,47 +92,19 @@ class QknotAdapter:
 
     command = "qknot"
 
-    def locate(self, artefact: Path | None = None) -> Path | None:
-        """Absolute path of the qknot console script, or None (see `find`)."""
-        return self.find(artefact)[0]
+    def locate(self) -> Path | None:
+        """Absolute path of the qknot console script beside the running interpreter, or None.
 
-    def find(self, artefact: Path | None = None) -> tuple[Path | None, list[str]]:
-        """The qknot console script to run, and why any PATH candidate was refused.
-
-        Looks first in the environment pqmigrate runs from: the directory of the
-        interpreter as invoked (not resolved, so a venv or pipx `bin/python` symlink to
-        /usr/bin still means the venv's `bin`) and the interpreter's scripts directory.
-        Then absolute PATH entries; relative and empty entries, and any directory inside the
-        working directory or the artefact's directory, are ignored. A PATH candidate inside
-        a git checkout that holds the working directory or the artefact, or (POSIX) one that
-        another user could replace, is refused with a reason.
+        Only the directory of the interpreter as invoked (not resolved, so a venv or pipx
+        `bin/python` symlink to /usr/bin still means the venv's `bin`) and the interpreter's
+        scripts directory are searched. PATH is not: a checkout can put its own `qknot` there
+        (node_modules/.bin, a repo bin directory). Use --qknot for any other location.
         """
-        cwd = Path.cwd().resolve()
-        untrusted = [cwd]
-        checkouts = _git_roots(cwd)
-        if artefact is not None:
-            untrusted.append(artefact.resolve().parent)
-            checkouts += _git_roots(artefact.resolve().parent)
-        own = _trusted_directories()
-        refused: list[str] = []
-        for directory in [*own, *_absolute_path_entries()]:
+        for directory in _trusted_directories():
             found = _find(directory)
-            if found is None:
-                continue
-            if directory in own:
-                return found, refused
-            candidates = (found, found.resolve())
-            if any(_inside(item, bad) for item in candidates for bad in untrusted):
-                continue
-            if any(_inside(item, root) for item in candidates for root in checkouts):
-                refused.append(f"{found} is inside a git checkout that holds the artefact")
-                continue
-            reason = _unsafe_ownership(found.resolve())
-            if reason is not None:
-                refused.append(f"{found}: {reason}")
-                continue
-            return found, refused
-        return None, refused
+            if found is not None:
+                return found
+        return None
 
     def environment(self, executable: Path) -> dict[str, str]:
         env = {name: os.environ[name] for name in _KEEP_ENV if name in os.environ}
@@ -230,14 +177,13 @@ def _explicit(path: Path) -> Path:
     return path
 
 
-def _run(artefact: Path, args: list[str], qknot: Path | None = None) -> None:
+def _run(args: list[str], qknot: Path | None = None) -> None:
     if qknot is not None:
         executable: Path | None = _explicit(qknot)
     else:
-        executable, refused = ADAPTER.find(artefact)
+        executable = ADAPTER.locate()
         if executable is None:
-            detail = "".join(f"\nRefused from PATH: {reason}." for reason in refused)
-            raise click.ClickException(MISSING + detail)
+            raise click.ClickException(MISSING)
     code = ADAPTER.run(executable, args)
     if code:
         raise click.exceptions.Exit(code)
@@ -284,7 +230,6 @@ def sign_command(
     """Sign ARTEFACT with a hybrid Ed25519 + ML-DSA signature using qknot."""
     artefact = Path(os.path.abspath(artefact))
     _run(
-        artefact,
         ADAPTER.sign_args(
             artefact,
             _absolute(bundle) or _default_bundle(artefact),
@@ -312,7 +257,6 @@ def verify_command(
     """Verify ARTEFACT against a qknot hybrid signature bundle."""
     artefact = Path(os.path.abspath(artefact))
     _run(
-        artefact,
         ADAPTER.verify_args(
             artefact, _absolute(bundle) or _default_bundle(artefact), context=context, mode=mode
         ),
