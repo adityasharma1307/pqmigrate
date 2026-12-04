@@ -337,5 +337,48 @@ class CoverageNotesInEveryFormatTests(TemporaryRoot):
         self.assertEqual([item.severity for item in read_cbom(forged).findings], ["medium"])
 
 
+@unittest.skipIf(os.name == "nt", "creating symlinks needs privileges on Windows")
+class OutputThroughLinkedDirectoryTests(TemporaryRoot):
+    """E23: --output refuses a path whose directory is reached through a symbolic link."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("tree/app.py", PYTHON_RSA)
+        self.target = self.root / "elsewhere"
+        self.target.mkdir()
+        (self.root / "tree" / "reports").symlink_to(self.target, target_is_directory=True)
+        self.addCleanup(os.chdir, Path.cwd())
+
+    def scan(self, output):
+        return CliRunner().invoke(
+            cli, ["scan", str(self.root / "tree"), "--format", "sarif", "--output", output]
+        )
+
+    def test_a_linked_parent_directory_is_refused(self):
+        os.chdir(self.root / "tree")
+        for output in (
+            str(self.root / "tree" / "reports" / "r.sarif"),
+            "reports/r.sarif",
+            "reports/deeper/../r.sarif",
+        ):
+            with self.subTest(output=output):
+                result = self.scan(output)
+                self.assertEqual(result.exit_code, 1, result.output)
+                self.assertIn("symbolic link", result.output)
+        self.assertEqual(list(self.target.iterdir()), [])
+
+    def test_a_link_higher_up_is_refused(self):
+        (self.target / "sub").mkdir()
+        result = self.scan(str(self.root / "tree" / "reports" / "sub" / "r.sarif"))
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertEqual(list((self.target / "sub").iterdir()), [])
+
+    def test_a_real_directory_is_written(self):
+        (self.root / "tree" / "out").mkdir()
+        result = self.scan(str(self.root / "tree" / "out" / "r.sarif"))
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue((self.root / "tree" / "out" / "r.sarif").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
