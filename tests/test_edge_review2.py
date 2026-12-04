@@ -3,7 +3,9 @@
 import base64
 import datetime as dt
 import json
+import os
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import NameOID
 
+from pqmigrate import cli_sign
 from pqmigrate.cli import cli
 from pqmigrate.ingest import MAX_CBOM_BYTES, MAX_INGESTED_FINDINGS, read_cbom
 from pqmigrate.report import render_json, render_text
@@ -273,3 +276,111 @@ class IngestLimitTests(TemporaryRoot):
         with self.assertRaisesRegex(ValueError, "larger than 8 MB"):
             read_cbom(path)
         self.assertLessEqual(MAX_CBOM_BYTES, 8 * 1024 * 1024)
+
+
+REAL_PYTHON = sys.executable
+
+
+def plant_qknot(directory: Path) -> Path:
+    """An executable `qknot` that only records that it ran (touch RAN beside itself)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    command = directory / "qknot"
+    marker = str(directory / "RAN")
+    command.write_text(
+        f"#!{REAL_PYTHON}\nimport pathlib\npathlib.Path({marker!r}).write_text('x')\n",
+        encoding="utf-8",
+    )
+    command.chmod(0o755)
+    return command
+
+
+@unittest.skipIf(os.name == "nt", "POSIX launchers and permission bits")
+class QknotLookupTests(TemporaryRoot):
+    """E13: PATH candidates from the artefact's checkout or writable by others never run."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.root / "repo"
+        (self.repo / ".git").mkdir(parents=True)
+        self.artefact = self.write("repo/packages/web/dist/app-1.0.tgz", b"release")
+        self.home = self.root / "home"
+        self.home.mkdir()
+        for patcher in (
+            # Keep the real interpreter's own qknot, if installed, out of these tests.
+            mock.patch.object(cli_sign.sys, "executable", str(self.root / "pybin" / "python")),
+            mock.patch.object(cli_sign, "_scripts_directory", lambda: None),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        here = Path.cwd()
+        self.addCleanup(os.chdir, here)
+
+    def sign(self, path_entries, cwd, *extra):
+        os.chdir(cwd)
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(map(str, path_entries))}):
+            return CliRunner().invoke(cli, ["sign", str(self.artefact), *extra])
+
+    def test_npm_bin_in_the_artefact_checkout_is_refused(self):
+        # `npm run` in a monorepo package puts the parent's absolute node_modules/.bin on PATH.
+        planted = plant_qknot(self.repo / "node_modules" / ".bin")
+        for cwd in (self.home, self.artefact.parent):
+            with self.subTest(cwd=cwd):
+                result = self.sign([planted.parent], cwd)
+                self.assertEqual(result.exit_code, 1, result.output)
+                self.assertIn("--qknot /path/to/qknot", result.output)
+                self.assertIn("inside a git checkout", result.output)
+        self.assertFalse((planted.parent / "RAN").exists())
+
+    def test_repo_bin_on_path_is_refused_from_a_subdirectory(self):
+        planted = plant_qknot(self.repo / "bin")
+        result = self.sign([planted.parent], self.artefact.parent)
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertFalse((planted.parent / "RAN").exists())
+
+    def test_world_writable_path_directory_is_refused(self):
+        planted = plant_qknot(self.root / "shared-bin")
+        planted.parent.chmod(0o777)
+        self.addCleanup(planted.parent.chmod, 0o755)
+        result = self.sign([planted.parent], self.home)
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertIn("group- or world-writable", result.output)
+        self.assertFalse((planted.parent / "RAN").exists())
+
+    def test_group_writable_command_is_refused(self):
+        planted = plant_qknot(self.root / "tools")
+        planted.chmod(0o775)
+        result = self.sign([planted.parent], self.home)
+        self.assertEqual(result.exit_code, 1, result.output)
+        self.assertFalse((planted.parent / "RAN").exists())
+
+    def test_safe_path_directory_outside_the_checkout_is_used(self):
+        tool = plant_qknot(self.root / "tools")
+        result = self.sign([tool.parent], self.home)
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue((tool.parent / "RAN").exists())
+
+    def test_explicit_qknot_is_used_even_inside_the_checkout(self):
+        planted = plant_qknot(self.repo / "node_modules" / ".bin")
+        chosen = plant_qknot(self.repo / "tools")
+        result = self.sign([planted.parent], self.home, "--qknot", str(chosen))
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue((chosen.parent / "RAN").exists())
+        self.assertFalse((planted.parent / "RAN").exists())
+        os.chdir(self.home)
+        verified = CliRunner().invoke(cli, ["verify", str(self.artefact), "--qknot", str(chosen)])
+        self.assertEqual(verified.exit_code, 0, verified.output)
+
+    def test_explicit_qknot_must_be_an_absolute_executable_file(self):
+        chosen = plant_qknot(self.root / "tools")
+        os.chdir(self.root)
+        not_executable = self.write("tools/plain", "#!/bin/sh\n")
+        for value in (
+            "tools/qknot",
+            str(self.root / "missing"),
+            str(not_executable),
+            str(self.root),
+        ):
+            with self.subTest(value=value):
+                result = self.sign([], self.root, "--qknot", value)
+                self.assertEqual(result.exit_code, 2, result.output)
+        self.assertFalse((chosen.parent / "RAN").exists())
