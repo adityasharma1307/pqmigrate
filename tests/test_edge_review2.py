@@ -384,3 +384,65 @@ class QknotLookupTests(TemporaryRoot):
                 result = self.sign([], self.root, "--qknot", value)
                 self.assertEqual(result.exit_code, 2, result.output)
         self.assertFalse((chosen.parent / "RAN").exists())
+
+
+def own_component(rule_id, **overrides):
+    values = {
+        "rule_id": rule_id,
+        "family": "key",
+        "severity": "info",
+        "quantum_status": "pq_safe",
+        "confidence": "high",
+        "evidence_kind": "source",
+        "key_size_bits": "2048",
+        **overrides,
+    }
+    return {
+        "type": "cryptographic-asset",
+        "name": "RSA",
+        "cryptoProperties": {"assetType": "algorithm"},
+        "evidence": {"occurrences": [{"location": "app.py", "line": 3}]},
+        "properties": [
+            {"name": f"pqmigrate:{key}", "value": value} for key, value in values.items()
+        ],
+    }
+
+
+class ForgedClassificationTests(TemporaryRoot):
+    """Review 6 A1: severity and quantum status come from the bundled rules, not the file."""
+
+    def test_forged_safe_rsa_still_fails_fail_on_high(self):
+        path = self.write("forged.json", cbom([own_component("source.rsa.encryption")]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual((finding.severity, finding.quantum_status), ("high", "broken_by_shor"))
+        self.assertEqual((finding.family, finding.key_size_bits), ("cipher", 2048))
+        empty = self.root / "empty"
+        empty.mkdir()
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["scan", str(empty), "--ingest", str(path), "--fail-on", "high"]
+        )
+        self.assertEqual(result.exit_code, 1, result.output)
+        plan = runner.invoke(cli, ["plan", str(path), "--fail-on", "high"])
+        self.assertEqual(plan.exit_code, 1, plan.output)
+
+    def test_unknown_rule_id_uses_the_generic_name_mapping(self):
+        path = self.write("forged.json", cbom([own_component("source.made-up.rule")]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual(finding.evidence_kind, "cbom")
+        self.assertEqual(finding.quantum_status, "broken_by_shor")
+
+    def test_algorithm_name_comes_from_the_rule(self):
+        component = own_component("source.rsa.encryption")
+        component["name"] = "ML-KEM"
+        path = self.write("forged.json", cbom([component]))
+        (finding,) = read_cbom(path).findings
+        self.assertEqual(finding.algorithm, "RSA")
+
+    def test_out_of_range_line_and_non_ascii_size_are_dropped(self):
+        component = own_component("source.rsa.encryption", key_size_bits="\u00b2")
+        component["evidence"]["occurrences"][0]["line"] = 10**12
+        path = self.write("forged.json", cbom([component]))
+        (finding,) = read_cbom(path).findings
+        self.assertIsNone(finding.location.line)
+        self.assertIsNone(finding.key_size_bits)
