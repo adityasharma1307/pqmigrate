@@ -1,0 +1,196 @@
+# Rust and C/C++ cases (CTO Cut 3, M3). Each case is scanned alone. Benign cases are honest
+# look-alikes: none of them uses cryptography.
+rust:
+  positive:
+    - id: rust-rsa-private-key-new
+      path: src/keys.rs
+      content: |
+        use rsa::RsaPrivateKey;
+        fn make(rng: &mut impl rand_core::CryptoRng) -> RsaPrivateKey {
+            RsaPrivateKey::new(rng, 2048).expect("key")
+        }
+      findings: [{rule_id: source.rsa.key, line: 3}]
+    - id: rust-rsa-qualified-pkcs1v15-signing
+      path: src/sign.rs
+      content: |
+        fn signer(key: rsa::RsaPrivateKey) -> rsa::pkcs1v15::SigningKey<sha2::Sha256> {
+            rsa::pkcs1v15::SigningKey::new(key)
+        }
+      findings: [{rule_id: source.rsa.signature, line: 2}]
+    - id: rust-rsa-oaep-encryption-grouped-use
+      path: src/encrypt.rs
+      content: |
+        use rsa::{Oaep, RsaPublicKey};
+        fn seal(key: &RsaPublicKey, data: &[u8]) {
+            let padding = Oaep::new::<sha2::Sha256>();
+            let _ = (key, data, padding);
+        }
+      findings: [{rule_id: source.rsa.encryption, line: 3}]
+    - id: rust-p256-ecdsa-signing-key
+      path: src/ecdsa.rs
+      content: |
+        use p256::ecdsa::{SigningKey, Signature, signature::Signer};
+        fn sign(msg: &[u8]) -> Signature {
+            let key = SigningKey::random(&mut rand_core::OsRng);
+            key.sign(msg)
+        }
+      findings: [{rule_id: source.ecdsa, line: 3}]
+    - id: rust-k256-alias-ecdh
+      path: src/ecdh.rs
+      content: |
+        use k256::ecdh as kx;
+        fn agree() {
+            let secret = kx::EphemeralSecret::random(&mut rand_core::OsRng);
+            drop(secret);
+        }
+      findings: [{rule_id: source.ecdh, line: 3}]
+    - id: rust-ed25519-dalek-generate
+      path: src/ed.rs
+      content: |
+        use ed25519_dalek::SigningKey;
+        pub fn key<'a>(rng: &'a mut rand_core::OsRng) -> SigningKey {
+            SigningKey::generate(rng)
+        }
+      findings: [{rule_id: source.ed25519, line: 3}]
+    - id: rust-x25519-dalek-ephemeral
+      path: src/x.rs
+      content: |
+        use x25519_dalek::{EphemeralSecret, PublicKey};
+        fn start() -> PublicKey {
+            let secret = EphemeralSecret::random_from_rng(rand_core::OsRng);
+            PublicKey::from(&secret)
+        }
+      findings: [{rule_id: source.x25519, line: 3}]
+    - id: rust-rustls-classical-kx-group
+      path: src/tls.rs
+      content: |
+        use rustls::crypto::ring::kx_group;
+        static GROUPS: &[&dyn rustls::crypto::SupportedKxGroup] = &[kx_group::X25519];
+      findings: [{rule_id: source.x25519, line: 2}]
+    - id: rust-rustls-hybrid-kx-group
+      path: src/tls.rs
+      content: |
+        use rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768;
+        static GROUPS: &[&dyn rustls::crypto::SupportedKxGroup] = &[X25519MLKEM768];
+      findings: [{rule_id: source.x25519-ml-kem, line: 2, quantum_status: hybrid}]
+    - id: rust-openssl-crate-rsa-generate
+      path: src/ossl.rs
+      content: |
+        use openssl::rsa::Rsa;
+        fn make() { let key = Rsa::generate(3072).unwrap(); drop(key); }
+      findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: rust-openssl-crate-ec-key
+      path: src/ossl.rs
+      content: |
+        use openssl::{ec::{EcGroup, EcKey}, nid::Nid};
+        fn make() {
+            let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+            let key = EcKey::generate(&group).unwrap();
+            drop(key);
+        }
+      findings: [{rule_id: source.ec.key, line: 4}]
+    - id: rust-ml-kem-crate
+      path: src/kem.rs
+      content: |
+        use ml_kem::MlKem768;
+        fn make() { let (dk, ek) = MlKem768::generate_keypair(); drop((dk, ek)); }
+      findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+    - id: rust-ml-dsa-crate-turbofish
+      path: src/dsa.rs
+      content: |
+        use ml_dsa::{MlDsa65, SigningKey};
+        fn make() { let sk = SigningKey::<MlDsa65>::generate(); drop(sk); }
+      findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+    - id: rust-pqcrypto-mlkem
+      path: src/pq.rs
+      content: |
+        use pqcrypto_mlkem::mlkem1024;
+        fn make() { let (pk, sk) = mlkem1024::keypair(); drop((pk, sk)); }
+      findings: [{rule_id: source.ml-kem, line: 2, quantum_status: pq_safe}]
+    - id: rust-oqs-crate-ml-dsa
+      path: src/oqs.rs
+      content: |
+        use oqs::sig::{Algorithm, Sig};
+        fn make() -> Sig { Sig::new(Algorithm::MlDsa87).unwrap() }
+      findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+  benign:
+    - id: rust-local-module-named-rsa
+      path: src/lib.rs
+      content: |
+        mod rsa {
+            pub struct RsaPrivateKey;
+            impl RsaPrivateKey { pub fn new() -> Self { RsaPrivateKey } }
+        }
+        fn make() { let _ = rsa::RsaPrivateKey::new(); }
+      findings: []
+    - id: rust-crate-local-path
+      path: src/lib.rs
+      content: |
+        use crate::x25519_dalek::EphemeralSecret;
+        fn make() { EphemeralSecret::random(); }
+      findings: []
+    - id: rust-string-mentions-api
+      path: src/docs.rs
+      content: |
+        const HELP: &str = "call rsa::RsaPrivateKey::new(rng, 2048)
+        or ed25519_dalek::SigningKey::generate(rng)";
+        fn help() -> &'static str { HELP }
+      findings: []
+    - id: rust-raw-string-mentions-api
+      path: src/docs.rs
+      content: |
+        const HELP: &str = r#"x25519_dalek::x25519(a, b) and "p256::ecdh::diffie_hellman(x)""#;
+      findings: []
+    - id: rust-comment-mentions-api
+      path: src/notes.rs
+      content: |
+        // ml_kem::MlKem768::generate_keypair() is planned for a later release.
+        /* openssl::rsa::Rsa::generate(2048) */
+        fn plan() {}
+      findings: []
+    - id: rust-own-struct-signing-key
+      path: src/forms.rs
+      content: |
+        struct SigningKey { label: String }
+        impl SigningKey { fn generate(label: &str) -> Self { SigningKey { label: label.into() } } }
+        fn form() { let _ = SigningKey::generate("approve"); }
+      findings: []
+    - id: rust-lifetimes-and-chars
+      path: src/parse.rs
+      content: |
+        fn first<'a>(s: &'a str) -> char { s.chars().next().unwrap_or('r') }
+        fn quote() -> char { '\'' }
+      findings: []
+    - id: rust-use-only-no-call
+      path: src/types.rs
+      content: |
+        use std::collections::HashMap;
+        use serde::Deserialize;
+        #[derive(Deserialize)]
+        struct Config { keys: HashMap<String, String> }
+      findings: []
+    - id: rust-hash-map-named-kx-group
+      path: src/menu.rs
+      content: |
+        mod kx_group { pub const X25519: &str = "table 25519"; }
+        fn table() -> &'static str { kx_group::X25519 }
+      findings: []
+    - id: rust-function-named-like-api
+      path: src/math.rs
+      content: |
+        fn x25519(a: u32, b: u32) -> u32 { a.wrapping_mul(b) }
+        fn diffie_hellman(level: u8) -> u8 { level + 1 }
+        fn run() { let _ = (x25519(2, 3), diffie_hellman(4)); }
+      findings: []
+    - id: rust-unrelated-generate-calls
+      path: src/ids.rs
+      content: |
+        use uuid::Uuid;
+        fn id() -> Uuid { Uuid::new_v4() }
+        fn keypair() -> (u8, u8) { (1, 2) }
+      findings: []
+    - id: rust-macro-text
+      path: src/log.rs
+      content: |
+        fn log() { println!("rsa::RsaPrivateKey::new is not used here"); }
+      findings: []

@@ -3,6 +3,7 @@
   family: key
   profile: inspect
   matches:
+    rust: [rsa::RsaPrivateKey::new, rsa::RsaPrivateKey::new_with_exp, rsa::RsaPrivateKey::generate, rsa::RsaPrivateKey::generate_from_rng, rsa::PrivateKey::new, rsa::PrivateKey::new_with_exp, rsa::PrivateKey::generate, rsa::PrivateKey::generate_from_rng, openssl::rsa::Rsa::generate, openssl::rsa::Rsa::generate_with_e]
     python: [cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key, Crypto.PublicKey.RSA.generate]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: '(?:rsa|rsa-pss)'}
@@ -14,6 +15,7 @@
   family: signature
   profile: signature
   matches:
+    rust: [rsa::pkcs1v15::SigningKey::new, rsa::pkcs1v15::SigningKey::random, rsa::pkcs1v15::VerifyingKey::new, rsa::Pkcs1v15Sign::new, rsa::pkcs1v15::Pkcs1v15Sign::new, rsa::Pss::new, rsa::pss::Pss::new]
     python: [Crypto.Signature.pkcs1_15.new, Crypto.Signature.pss.new, cryptography.hazmat.primitives.asymmetric.padding.PSS]
     javascript:
       - {symbols: [node.crypto.createSign, node.crypto.createVerify], argument: '(?i:RSA-(?:SHA(?:1|224|256|384|512)|MD5))'}
@@ -43,6 +45,9 @@
   family: cipher
   profile: confidentiality
   matches:
+    rust:
+      - {symbols: [rsa::Oaep::new, rsa::oaep::Oaep::new]}
+      - {symbols: [rsa::Pkcs1v15Encrypt, rsa::pkcs1v15::Pkcs1v15Encrypt], member: true}
     python: [Crypto.Cipher.PKCS1_OAEP.new, Crypto.Cipher.PKCS1_v1_5.new, cryptography.hazmat.primitives.asymmetric.padding.OAEP]
     javascript:
       - {symbols: *webcrypto, argument: '(?i:RSA-OAEP)'}
@@ -54,6 +59,7 @@
   family: key
   profile: inspect
   matches:
+    rust: [openssl::ec::EcKey::generate, openssl::ec::EcKey::from_curve_name, p256::SecretKey::random, p384::SecretKey::random, k256::SecretKey::random]
     python: [cryptography.hazmat.primitives.asymmetric.ec.generate_private_key, cryptography.hazmat.primitives.asymmetric.ec.derive_private_key, Crypto.PublicKey.ECC.generate]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ec'}
@@ -64,6 +70,7 @@
   family: signature
   profile: signature
   matches:
+    rust: [p256::ecdsa::SigningKey::random, p256::ecdsa::SigningKey::generate, p256::ecdsa::SigningKey::from_bytes, p256::ecdsa::SigningKey::from_slice, p384::ecdsa::SigningKey::random, p384::ecdsa::SigningKey::generate, p384::ecdsa::SigningKey::from_bytes, p384::ecdsa::SigningKey::from_slice, k256::ecdsa::SigningKey::random, k256::ecdsa::SigningKey::generate, k256::ecdsa::SigningKey::from_bytes, k256::ecdsa::SigningKey::from_slice]
     python: [cryptography.hazmat.primitives.asymmetric.ec.ECDSA, ecdsa.SigningKey.generate, ecdsa.VerifyingKey.from_string]
     javascript:
       - {symbols: *webcrypto, argument: '(?i:ECDSA)'}
@@ -75,6 +82,9 @@
   family: kex
   profile: agreement
   matches:
+    rust:
+      - {symbols: [p256::ecdh::EphemeralSecret::random, p256::ecdh::diffie_hellman, p384::ecdh::EphemeralSecret::random, p384::ecdh::diffie_hellman, k256::ecdh::EphemeralSecret::random, k256::ecdh::diffie_hellman]}
+      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::SECP256R1, rustls::crypto::ring::kx_group::SECP256R1, rustls::crypto::aws_lc_rs::kx_group::SECP384R1, rustls::crypto::ring::kx_group::SECP384R1], member: true}
     python: [cryptography.hazmat.primitives.asymmetric.ec.ECDH]
     javascript:
       - node.crypto.createECDH
@@ -87,6 +97,7 @@
   family: signature
   profile: signature
   matches:
+    rust: [ed25519_dalek::SigningKey::generate, ed25519_dalek::SigningKey::from_bytes, ed25519_dalek::SigningKey::from_keypair_bytes, ed25519_dalek::VerifyingKey::from_bytes, openssl::pkey::PKey::generate_ed25519]
     python: [nacl.signing.SigningKey, nacl.signing.SigningKey.generate, nacl.signing.VerifyKey, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PublicKey.from_public_bytes]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ed25519'}
@@ -110,6 +121,9 @@
   family: kex
   profile: agreement
   matches:
+    rust:
+      - {symbols: [x25519_dalek::EphemeralSecret::random, x25519_dalek::EphemeralSecret::random_from_rng, x25519_dalek::StaticSecret::random, x25519_dalek::StaticSecret::random_from_rng, x25519_dalek::x25519, openssl::pkey::PKey::generate_x25519]}
+      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::X25519, rustls::crypto::ring::kx_group::X25519], member: true}
     python: [cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.x25519.X25519PublicKey.from_public_bytes]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'x25519'}
@@ -133,6 +147,7 @@
   family: kex
   profile: agreement
   matches:
+    rust: [openssl::dh::Dh::generate_params, openssl::dh::Dh::get_2048_256, openssl::dh::Dh::get_2048_224, openssl::dh::Dh::get_1024_160, openssl::dh::Dh::from_pqg, openssl::dh::Dh::params_from_pem]
     python: [cryptography.hazmat.primitives.asymmetric.dh.generate_parameters, cryptography.hazmat.primitives.asymmetric.dh.DHParameterNumbers]
     javascript:
       - node.crypto.createDiffieHellman
@@ -181,6 +196,9 @@
   family: kex
   profile: ml-kem
   matches:
+    rust:
+      - {symbols: [ml_kem::MlKem512::generate_keypair, ml_kem::MlKem512::generate_keypair_from_rng, ml_kem::MlKem768::generate_keypair, ml_kem::MlKem768::generate_keypair_from_rng, ml_kem::MlKem1024::generate_keypair, ml_kem::MlKem1024::generate_keypair_from_rng, ml_kem::ml_kem_512::MlKem512::generate_keypair, ml_kem::ml_kem_768::MlKem768::generate_keypair, ml_kem::ml_kem_1024::MlKem1024::generate_keypair, pqcrypto_mlkem::mlkem512::keypair, pqcrypto_mlkem::mlkem768::keypair, pqcrypto_mlkem::mlkem1024::keypair]}
+      - {symbols: [oqs::kem::Algorithm::MlKem512, oqs::kem::Algorithm::MlKem768, oqs::kem::Algorithm::MlKem1024, rustls::crypto::aws_lc_rs::kx_group::MLKEM768, rustls::crypto::aws_lc_rs::kx_group::MLKEM1024], member: true}
     python:
       - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.generate
       - cryptography.hazmat.primitives.asymmetric.mlkem.MLKEM768PrivateKey.from_seed_bytes
@@ -204,6 +222,9 @@
   family: signature
   profile: ml-dsa
   matches:
+    rust:
+      - {symbols: [ml_dsa::SigningKey::generate, ml_dsa::SigningKey::from_seed, pqcrypto_mldsa::mldsa44::keypair, pqcrypto_mldsa::mldsa65::keypair, pqcrypto_mldsa::mldsa87::keypair]}
+      - {symbols: [oqs::sig::Algorithm::MlDsa44, oqs::sig::Algorithm::MlDsa65, oqs::sig::Algorithm::MlDsa87], member: true}
     python:
       - pqcrypto.sign.ml_dsa_44.generate_keypair
       - pqcrypto.sign.ml_dsa_65.generate_keypair
@@ -238,6 +259,8 @@
   family: kex
   profile: hybrid
   matches:
+    rust:
+      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768], member: true}
     go:
       - {symbols: [crypto/tls.X25519MLKEM768], member: true}
 - id: source.eddsa
