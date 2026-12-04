@@ -1,6 +1,7 @@
 """Regression tests for the fourth edge review (E30-E33, E19)."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,6 +165,35 @@ class FindingCapTests(TemporaryRoot):
             CliRunner().invoke(cli, ["plan", str(self.root), "--format", "json"]).output
         )
         self.assertEqual(plan["findings_not_shown"], 10)
+
+
+@unittest.skipIf(os.name == "nt", "creating symlinks needs privileges on Windows")
+class OutputDotDotTests(TemporaryRoot):
+    """E31: `--output link/../x` would land beside the link's target, so `..` is refused."""
+
+    def test_dot_dot_through_a_link_is_refused(self):
+        self.write("tree/app.py", RSA + RSA_CALL)
+        (self.root / "far" / "deep").mkdir(parents=True)
+        (self.root / "lnk").symlink_to(self.root / "far" / "deep", target_is_directory=True)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        for output in ("lnk/../escaped.txt", str(self.root / "lnk" / ".." / "escaped.txt")):
+            with self.subTest(output=output):
+                result = CliRunner().invoke(
+                    cli, ["scan", str(self.root / "tree"), "--output", output]
+                )
+                self.assertEqual(result.exit_code, 1, result.output)
+                self.assertIn("'..' component", result.output)
+        self.assertFalse((self.root / "far" / "escaped.txt").exists())
+        self.assertFalse((self.root / "escaped.txt").exists())
+
+    def test_a_plain_relative_path_is_written(self):
+        self.write("tree/app.py", RSA + RSA_CALL)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        result = CliRunner().invoke(cli, ["scan", "tree", "--output", "out.txt"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue((self.root / "out.txt").is_file())
 
 
 if __name__ == "__main__":

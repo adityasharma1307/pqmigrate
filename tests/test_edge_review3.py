@@ -391,7 +391,8 @@ class OutputThroughLinkedDirectoryTests(TemporaryRoot):
             with self.subTest(output=output):
                 result = self.scan(output)
                 self.assertEqual(result.exit_code, 1, result.output)
-                self.assertIn("symbolic link", result.output)
+                # Since E31 a `..` path is refused before the link check, with its own reason.
+                self.assertRegex(result.output, r"symbolic link|'\.\.' component")
         self.assertEqual(list(self.target.iterdir()), [])
 
     def test_a_link_higher_up_is_refused(self):
