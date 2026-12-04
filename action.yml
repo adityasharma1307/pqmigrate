@@ -18,10 +18,9 @@ inputs:
     default: "false"
   sarif-file:
     description: >-
-      File name for the SARIF report. The action always writes it under the
-      runner temporary directory, never the repository checkout. A relative
-      path or an absolute path outside that directory is reduced to its base
-      name.
+      File name for the SARIF report. The action always writes it directly
+      under the runner temporary directory, never the repository checkout. Any
+      directory part is dropped. A name containing ".." fails the step.
     default: pqmigrate.sarif
   upload-sarif:
     description: Upload the SARIF report to GitHub code scanning. Needs `security-events write`.
@@ -80,40 +79,46 @@ runs:
           /* | [A-Za-z]:[\\/]*) ;;
           *) SCAN_PATH="${WORKSPACE%/}/$SCAN_PATH" ;;
         esac
-        # Always write under RUNNER_TEMP. A relative name, or an absolute path
-        # outside that directory, is reduced to its base name so a checkout
-        # path is never used.
+        # sarif-path:begin
+        # The report goes directly under RUNNER_TEMP, never into the checkout.
+        # Reduce the input to a base name, then refuse anything odd.
         temp="${RUNNER_TEMP%/}"
         temp="${temp//\\//}"
-        SARIF_FILE="${SARIF_FILE//\\//}"
-        case "$SARIF_FILE" in
-          "$temp"/*) ;;
-          *)
-            name=$(basename -- "$SARIF_FILE")
-            case "$name" in "" | . | / | \\ ) name="pqmigrate.sarif" ;; esac
-            SARIF_FILE="$temp/$name"
+        raw="${SARIF_FILE//\\//}"
+        name="${raw##*/}"
+        case "$name" in
+          "" | . | *..*)
+            echo "::error::sarif-file must be a plain file name without '..'."
+            exit 1
             ;;
         esac
+        SARIF_FILE="$temp/$name"
+        real_temp=$(cd "$temp" && pwd -P)
+        real_dir=$(cd "$(dirname -- "$SARIF_FILE")" && pwd -P)
+        if [ "$real_dir" != "$real_temp" ]; then
+          echo "::error::The SARIF path does not sit directly under the runner temporary directory."
+          exit 1
+        fi
         # Remove a pre-existing file or symlink without following the link.
         rm -f -- "$SARIF_FILE"
+        # sarif-path:end
         args=(scan "$SCAN_PATH" --format sarif --output "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
         if [ "$ALLOW_SKIPS" = "true" ]; then args+=(--allow-skips); fi
-        errfile="$RUNNER_TEMP/pqmigrate-scan-stderr.txt"
         set +e
-        "$PQMIGRATE" "${args[@]}" 2> "$errfile"
+        "$PQMIGRATE" "${args[@]}"
         code=$?
         set -e
-        cat "$errfile" >&2
-        # pqmigrate checks findings first and only then reports unscanned files,
-        # with a message that starts "N files could not be scanned".
+        # Exit 1 is either a finding at the threshold or an unscanned file. Tell
+        # them apart with a second scan that ignores skipped files: it exits 1
+        # only when a finding met the threshold.
         reason=""
         if [ "$code" -eq 1 ]; then
-          if grep -Eq '^[0-9]+ files could not be scanned' "$errfile"; then
-            reason="skipped-files"
-          else
-            reason="findings"
-          fi
+          set +e
+          "$PQMIGRATE" scan "$SCAN_PATH" --format json --fail-on "$FAIL_ON" --allow-skips > /dev/null 2>&1
+          check=$?
+          set -e
+          if [ "$check" -eq 1 ]; then reason="findings"; else reason="skipped-files"; fi
         fi
         echo "fail-reason=$reason" >> "$GITHUB_OUTPUT"
         if [ -s "$SARIF_FILE" ]; then
