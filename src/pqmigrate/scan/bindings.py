@@ -292,10 +292,20 @@ _RUST_ITEMS = frozenset(
 )
 
 
+_MAX_USE_DEPTH = 16
+
+
 def _rust_use_tree(
-    tokens: list[Token], index: int, prefix: list[str], names: dict[str, str | None]
+    tokens: list[Token],
+    index: int,
+    prefix: list[str],
+    names: dict[str, str | None],
+    depth: int = 0,
 ) -> int:
-    """Parse one `use` tree starting at index; bind its names. Returns the next index."""
+    """Parse one `use` tree starting at index; bind its names. Returns the next index.
+    Nesting deeper than _MAX_USE_DEPTH is not bound (the caller skips to the `;`)."""
+    if depth > _MAX_USE_DEPTH:
+        return index
     path = list(prefix)
     while index < len(tokens):
         token = tokens[index]
@@ -309,7 +319,7 @@ def _rust_use_tree(
                     index += 1
                     continue
                 before = index
-                index = _rust_use_tree(tokens, index, path, names)
+                index = _rust_use_tree(tokens, index, path, names, depth + 1)
                 if index == before:
                     index += 1
             return index + 1 if index < len(tokens) and tokens[index].text == "}" else index

@@ -57,3 +57,17 @@ class NativeCorpusTests(unittest.TestCase):
             self.assertGreaterEqual(len(CORPUS[language]["benign"]), 10)
         ids = [case["id"] for sets in CORPUS.values() for kind in sets.values() for case in kind]
         self.assertEqual(len(ids), len(set(ids)))
+
+
+class HostileNativeInputTests(unittest.TestCase):
+    def test_deep_use_nesting_and_unterminated_tokens_do_not_crash(self):
+        cases = {
+            "deep.rs": "use a::" + "{b::" * 20_000 + "c" + "}" * 20_000 + ";\n",
+            "raw.rs": 'r#"' + "x" * 100_000,
+            "lifetimes.rs": "'a " * 50_000,
+            "string.rs": '"' + "rsa::RsaPrivateKey::new(r, 1)" * 1_000,
+            "deep.c": "#include <openssl/rsa.h>\n" + "(" * 100_000,
+        }
+        for name, content in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(run({"path": name, "content": content}), [])
