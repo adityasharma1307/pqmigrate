@@ -75,6 +75,12 @@ def render_json(result: ScanResult) -> str:
             "skipped_paths": [
                 {"path": path, "reason": reason} for path, reason in result.skipped_paths
             ],
+            # Not scanned by design; listed so the gap is visible, never a --fail-on failure.
+            "coverage_notes": {
+                "ignored_directories": list(result.ignored_directories),
+                "archives_not_unpacked": list(result.archives),
+                "fails_fail_on": False,
+            },
             "sources": {key: asdict(sources[key]) for key in _citations(result.findings)},
         }
     )
@@ -131,6 +137,23 @@ def not_shown_line(count: int) -> str:
     )
 
 
+def coverage_note_line(result: ScanResult) -> str | None:
+    """One line on what is never looked at by design: ignored directories and archives."""
+    parts = []
+    if directories := result.ignored_directories:
+        names = ", ".join(sorted({path.rsplit("/", 1)[-1] for path in directories}))
+        count = len(directories)
+        parts.append(f"{count} ignored director{'ies' if count != 1 else 'y'} ({names})")
+    if archives := len(result.archives):
+        parts.append(f"{archives} archive{'s' if archives != 1 else ''} not unpacked")
+    if not parts:
+        return None
+    return (
+        f"Not looked inside: {' and '.join(parts)}; this does not fail --fail-on "
+        "(--format json lists them)."
+    )
+
+
 def coverage_gap_lines(gaps: Sequence[tuple[str, str]]) -> list[str]:
     """Capped text listing of files that were not scanned, shared by scan and plan."""
     if not gaps:
@@ -155,6 +178,8 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
     lines = [summary + ".", f"{count} finding{'s' if count != 1 else ''}."]
     if result.ingest_not_shown:
         lines.append(not_shown_line(result.ingest_not_shown))
+    if (note := coverage_note_line(result)) is not None:
+        lines.append(note)
     lines.extend(coverage_gap_lines(result.coverage_gaps))
     product = [item for item in result.findings if item.path_kind == "product"]
     checks = [item for item in result.findings if item.path_kind != "product"]

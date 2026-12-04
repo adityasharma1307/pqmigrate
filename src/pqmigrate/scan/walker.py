@@ -42,9 +42,10 @@ class _WalkPolicy:
         if self.on_skip_path is not None:
             self.on_skip_path(self.current[0], reason)
 
-    def rejects(self, path: str, name: str) -> bool:
+    def rejects(self, path: str, name: str, *, root: bool = False) -> bool:
         self.current[0] = path
-        if name in _SKIP:
+        # The ignore list applies below the root only: a root the user named is scanned.
+        if name in _SKIP and not root:
             self.skip("ignored_path")
             return True
         if self.exclude:
@@ -182,7 +183,7 @@ def _walk_posix(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]]:
         if stat.S_ISDIR(info.st_mode):
             yield from _walk_descriptors(_open_directory(name, info, parent), policy)
         elif (
-            not policy.rejects(name, name)
+            not policy.rejects(name, name, root=True)
             and (data := _read_file(name, info, policy, parent)) is not None
         ):
             yield name, data
@@ -243,7 +244,7 @@ def _walk_windows(path: Path, policy: _WalkPolicy) -> Iterator[tuple[str, bytes]
             parents.enter_context(locked_directory(root))
             yield from _walk_locked_paths(root, policy)
         elif (
-            not policy.rejects(root.name, root.name)
+            not policy.rejects(root.name, root.name, root=True)
             and (data := _read_file(root, info, policy)) is not None
         ):
             yield root.name, data
@@ -263,9 +264,6 @@ def walk(
     """
     patterns = tuple(tuple(glob.removeprefix("./").rstrip("/").split("/")) for glob in exclude)
     policy = _WalkPolicy(patterns, on_skip, on_skip_path)
-    if any(part in _SKIP for part in path.parts[bool(path.anchor) :]):
-        policy.skip("ignored_path")
-        return
     if os.name == "nt":
         yield from _walk_windows(path, policy)
     elif _DESCRIPTOR_WALK:

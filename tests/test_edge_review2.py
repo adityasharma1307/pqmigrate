@@ -480,3 +480,51 @@ class ShortAndEncryptedDerTests(TemporaryRoot):
         )
         self.write("truncated.der", bytes([0x30, 0x20]) + bytes(10))
         self.assertEqual(scan_report(self.root).findings, [])
+
+
+PYTHON_RSA = (
+    "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+    "rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
+)
+
+
+class IgnoredRootAndArchiveTests(TemporaryRoot):
+    """E15: the ignore list never hides the root, and what is not looked inside is listed."""
+
+    def test_root_named_node_modules_is_scanned(self):
+        self.write("x/node_modules/pkg/app.py", PYTHON_RSA)
+        for root in (self.root / "x" / "node_modules", self.root / "x" / "node_modules" / "pkg"):
+            with self.subTest(root=root):
+                report = scan_report(root)
+                self.assertEqual(len(report.findings), 1)
+                self.assertEqual(report.ignored_directories, ())
+        single = scan_report(self.root / "x" / "node_modules" / "pkg" / "app.py")
+        self.assertEqual(len(single.findings), 1)
+
+    def test_nested_node_modules_and_archives_are_listed_but_do_not_fail(self):
+        self.write("src/node_modules/hidden.py", PYTHON_RSA)
+        self.write("src/main.py", "print('hi')\n")
+        for name in ("bundle.zip", "app.jar", "tool-1.0-py3-none-any.whl"):
+            self.write(f"dist/{name}", b"PK\x03\x04" + bytes(40))
+        report = scan_report(self.root)
+        self.assertEqual(report.ignored_directories, ("src/node_modules",))
+        self.assertEqual(
+            sorted(report.archives),
+            ["dist/app.jar", "dist/bundle.zip", "dist/tool-1.0-py3-none-any.whl"],
+        )
+        text = render_text(report)
+        self.assertIn(
+            "Not looked inside: 1 ignored directory (node_modules) and 3 archives not "
+            "unpacked; this does not fail --fail-on",
+            text,
+        )
+        notes = json.loads(render_json(report))["coverage_notes"]
+        self.assertEqual(notes["ignored_directories"], ["src/node_modules"])
+        self.assertEqual(len(notes["archives_not_unpacked"]), 3)
+        self.assertIs(notes["fails_fail_on"], False)
+        result = CliRunner().invoke(cli, ["scan", str(self.root), "--fail-on", "low"])
+        self.assertEqual(result.exit_code, 0, result.output)
+
+    def test_no_note_without_ignored_directories_or_archives(self):
+        self.write("main.py", "print('hi')\n")
+        self.assertNotIn("Not looked inside", render_text(scan_report(self.root)))

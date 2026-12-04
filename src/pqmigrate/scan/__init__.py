@@ -10,7 +10,7 @@ from pqmigrate.rules import load_rules
 from pqmigrate.scan.assets import detect_assets
 from pqmigrate.scan.config import detect_config
 from pqmigrate.scan.refine import refine_source
-from pqmigrate.scan.result import ANALYSIS_ERROR, ScanResult, SourceSkipped
+from pqmigrate.scan.result import ANALYSIS_ERROR, ARCHIVE_SUFFIXES, ScanResult, SourceSkipped
 from pqmigrate.scan.signatures import detect_signatures
 from pqmigrate.scan.source import detect_source, source_hints
 from pqmigrate.scan.walker import walk
@@ -49,6 +49,7 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     counters: Counter[str] = Counter()
     findings: list[Finding] = []
     skipped_paths: list[tuple[str, str]] = []
+    archives: list[str] = []
     scanned = 0
 
     def skip(reason: str) -> None:
@@ -59,6 +60,8 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
 
     root_parts = tuple(part.lower() for part in path.absolute().parts)
     for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
+        if location.lower().endswith(ARCHIVE_SUFFIXES):
+            archives.append(location)
         assets: list[Finding] = []
         source: list[Finding] = []
         failure = None
@@ -95,7 +98,13 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
             finding.id,
         ),
     )
-    return ScanResult(findings, scanned, dict(sorted(counters.items())), tuple(skipped_paths))
+    return ScanResult(
+        findings,
+        scanned,
+        dict(sorted(counters.items())),
+        tuple(skipped_paths),
+        archives=tuple(archives),
+    )
 
 
 def scan(path: Path) -> list[Finding]:
