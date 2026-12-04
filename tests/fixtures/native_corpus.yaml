@@ -113,7 +113,35 @@ rust:
         use oqs::sig::{Algorithm, Sig};
         fn make() -> Sig { Sig::new(Algorithm::MlDsa87).unwrap() }
       findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+    - id: rust-leading-colon-crate-path
+      path: src/abs.rs
+      content: |
+        fn make(rng: &mut impl rand_core::CryptoRng) {
+            let key = ::rsa::RsaPrivateKey::new(rng, 2048);
+        }
+      findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: rust-glob-import
+      path: src/glob.rs
+      content: |
+        use p256::ecdsa::*;
+        fn make() -> SigningKey { SigningKey::random(&mut rand_core::OsRng) }
+      findings: [{rule_id: source.ecdsa, line: 2}]
   benign:
+    - id: rust-crate-glob-with-local-type
+      path: src/local.rs
+      content: |
+        use crate::*;
+        use rsa::*;
+        struct RsaPrivateKey;
+        impl RsaPrivateKey { fn new() -> Self { RsaPrivateKey } }
+        fn make() -> RsaPrivateKey { RsaPrivateKey::new() }
+      findings: []
+    - id: rust-turbofish-then-path-named-like-crate
+      path: src/vec.rs
+      content: |
+        mod rsa { pub fn new() -> u8 { 0 } }
+        fn make() -> Vec<u8> { let v = Vec::<u8>::new(); v }
+      findings: []
     - id: rust-local-module-named-rsa
       path: src/lib.rs
       content: |

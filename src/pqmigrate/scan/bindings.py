@@ -327,6 +327,7 @@ def _rust_use_tree(
     prefix: list[str],
     names: dict[str, str | None],
     depth: int = 0,
+    globs: list[str] | None = None,
 ) -> int:
     """Parse one `use` tree starting at index; bind its names. Returns the next index.
     Nesting deeper than _MAX_USE_DEPTH is not bound (the caller skips to the `;`)."""
@@ -345,12 +346,17 @@ def _rust_use_tree(
                     index += 1
                     continue
                 before = index
-                index = _rust_use_tree(tokens, index, path, names, depth + 1)
+                index = _rust_use_tree(tokens, index, path, names, depth + 1, globs)
                 if index == before:
                     index += 1
             return index + 1 if index < len(tokens) and tokens[index].text == "}" else index
-        if token.text == "*" or token.kind != "name":
-            return index + (token.text == "*")
+        if token.text == "*":
+            # `use rsa::*;` brings in every public name; crate-local globs are ignored.
+            if globs is not None and path and path[0] not in _RUST_LOCAL_ROOTS:
+                globs.append("::".join(path))
+            return index + 1
+        if token.kind != "name":
+            return index
         path.append(token.text)
         index += 1
         if index < len(tokens) and tokens[index].text == "::":
@@ -371,9 +377,13 @@ def _rust_use_tree(
     return index
 
 
-def rust_bindings(tokens: list[Token]) -> tuple[dict[str, str | None], set[str], set[int]]:
+def rust_bindings(
+    tokens: list[Token],
+) -> tuple[dict[str, str | None], set[str], set[int], tuple[str, ...]]:
     """`use` aliases (None for local or conflicting ones), names declared in the file that
-    can shadow a crate name, and the token indexes inside `use` declarations."""
+    can shadow a crate name, the token indexes inside `use` declarations, and the paths of
+    glob imports (`use rsa::*;` gives "rsa")."""
+    globs: list[str] = []
     names: dict[str, str | None] = {}
     shadowed: set[str] = set()
     in_use: set[int] = set()
@@ -383,7 +393,7 @@ def rust_bindings(tokens: list[Token]) -> tuple[dict[str, str | None], set[str],
         previous = tokens[index - 1].text if index else ""
         if token.text == "use" and previous in {"", ";", "}", "{", "pub", ")", "]"}:
             start = index
-            index = _rust_use_tree(tokens, index + 1, [], names)
+            index = _rust_use_tree(tokens, index + 1, [], names, globs=globs)
             while index < len(tokens) and tokens[index].text != ";":
                 index += 1
             in_use.update(range(start, index + 1))
@@ -404,4 +414,4 @@ def rust_bindings(tokens: list[Token]) -> tuple[dict[str, str | None], set[str],
         ):
             shadowed.add(tokens[index + 1].text)
         index += 1
-    return names, shadowed, in_use
+    return names, shadowed, in_use, tuple(dict.fromkeys(globs))
