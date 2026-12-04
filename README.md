@@ -125,7 +125,11 @@ whether findings or skipped files caused it.
 
 The action installs pqmigrate into a temporary virtual environment and runs the
 installed `pqmigrate` command from a temporary directory, so a scanned repository
-cannot shadow its imports. Leave `path` at the repository root unless you want
+cannot shadow its imports. The SARIF report is written under the runner's
+temporary directory, not the checkout, and any file already at that path is
+removed first (the path itself, not a symlink target). A `pqmigrate.sarif`
+committed in the repository, or a symlink of that name, is not uploaded and is
+not overwritten. Leave `path` at the repository root unless you want
 code-scanning file links to start under a subdirectory.
 
 ## Limits

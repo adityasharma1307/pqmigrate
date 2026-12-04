@@ -96,13 +96,92 @@ jobs:
           printf '%s\n' 'from pathlib import Path' 'Path("SHADOW_CANARY").write_text("imported")' > click/__init__.py
           cp click/__init__.py yaml/__init__.py
       - name: Scan with shadows on the default working directory
+        id: shadow
         uses: ./
         with:
           upload-sarif: "false"
           sarif-file: shadow.sarif
       - name: Shadows must not have been imported
+        env:
+          SARIF_FILE: ${{ steps.shadow.outputs.sarif-file }}
         run: |
           test ! -e SHADOW_CANARY
           test ! -e click/SHADOW_CANARY
           test ! -e yaml/SHADOW_CANARY
-          python -I -c 'import json, pathlib; json.loads(pathlib.Path("shadow.sarif").read_text(encoding="utf-8"))'
+          test ! -e shadow.sarif
+          python -I -c 'import json, os; json.load(open(os.environ["SARIF_FILE"], encoding="utf-8"))'
+
+  hostile-sarif:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Plant a hostile committed report and a canary
+        run: |
+          printf 'FORGED_SARIF\n' > pqmigrate.sarif
+          cp pqmigrate.sarif "$RUNNER_TEMP/hostile-copy.txt"
+          printf 'CANARY_UNTOUCHED\n' > "$RUNNER_TEMP/canary.txt"
+      - name: Scan over the committed hostile file
+        id: committed
+        uses: ./
+        with:
+          upload-sarif: "false"
+      - name: The output is a fresh report; the committed file is unused
+        env:
+          OUT: ${{ steps.committed.outputs.sarif-file }}
+        run: |
+          test -n "$OUT"
+          case "$OUT" in
+            "$RUNNER_TEMP"/*) ;;
+            *) echo "output is not under RUNNER_TEMP: $OUT"; exit 1 ;;
+          esac
+          test "$OUT" != "$GITHUB_WORKSPACE/pqmigrate.sarif"
+          cmp -s pqmigrate.sarif "$RUNNER_TEMP/hostile-copy.txt"
+          grep -q FORGED_SARIF pqmigrate.sarif
+          if grep -q FORGED_SARIF "$OUT"; then
+            echo "output still contains the hostile content"
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os
+          path = os.environ["OUT"]
+          report = json.load(open(path, encoding="utf-8"))
+          assert report["version"] == "2.1.0", report["version"]
+          assert report["runs"][0]["results"], "expected findings from this repository"
+          print(f"{len(report['runs'][0]['results'])} results at {path}")
+          PY
+      - name: Replace the committed file with a symlink to the canary
+        run: |
+          rm -f pqmigrate.sarif
+          ln -s "$RUNNER_TEMP/canary.txt" pqmigrate.sarif
+          test -L pqmigrate.sarif
+      - name: Scan over the symlink
+        id: linked
+        uses: ./
+        with:
+          upload-sarif: "false"
+      - name: The canary is untouched and the output is a fresh report
+        env:
+          OUT: ${{ steps.linked.outputs.sarif-file }}
+        run: |
+          test -L pqmigrate.sarif
+          test "$(cat "$RUNNER_TEMP/canary.txt")" = "CANARY_UNTOUCHED"
+          test "$(cat pqmigrate.sarif)" = "CANARY_UNTOUCHED"
+          case "$OUT" in
+            "$RUNNER_TEMP"/*) ;;
+            *) echo "output is not under RUNNER_TEMP: $OUT"; exit 1 ;;
+          esac
+          test "$OUT" != "$GITHUB_WORKSPACE/pqmigrate.sarif"
+          if grep -q CANARY_UNTOUCHED "$OUT"; then
+            echo "output overwrote or read the canary"
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os
+          path = os.environ["OUT"]
+          report = json.load(open(path, encoding="utf-8"))
+          assert report["version"] == "2.1.0", report["version"]
+          assert report["runs"][0]["results"], "expected findings from this repository"
+          print(f"{len(report['runs'][0]['results'])} results at {path}")
+          PY
