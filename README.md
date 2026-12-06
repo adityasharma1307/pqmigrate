@@ -92,19 +92,21 @@ text output shows one line per file for them, and `--verbose` shows every use.
 
 ## Tried on real projects
 
-qknot is the example above. Here are two more, run on the same build. Trimmed:
+qknot is the example above. Here are two more, run on the same build as that example. Trimmed:
 
 ```text
 $ pqmigrate scan paramiko        # Python, commit 0e9ccb9
 Scanned 196 files, skipped 1: 1 ignored path.
-53 findings.
+53 findings (25 static test keys or certificates under tests or fixtures lowered to info).
+Not looked inside: 1 ignored directory (.git); this does not fail --fail-on (--format json lists them).
 "paramiko/kex_curve25519.py":30: [high] X25519 (kex; broken_by_shor; high confidence; harvest_now_decrypt_later) [source.x25519]
 "paramiko/kex_mlkem.py":76: [info] X25519 (with ML-KEM in this file) (kex; hybrid; medium confidence) [source.x25519.hybrid-component]
 ...
 
 $ pqmigrate scan golang-jwt      # Go, commit 3623013
 Scanned 78 files, skipped 1: 1 ignored path.
-20 findings.
+20 findings (12 static test keys or certificates under tests or fixtures lowered to info).
+Not looked inside: 1 ignored directory (.git); this does not fail --fail-on (--format json lists them).
 "ecdsa.go":83: [medium] ECDSA (signature; broken_by_shor; medium confidence; forge_later) [source.ecdsa]
 "rsa.go":65: [medium] RSA (signature; broken_by_shor; medium confidence; forge_later) [source.rsa.signature]
 ...
@@ -204,9 +206,16 @@ Known gaps:
 - Static key and certificate files under `tests` or `fixtures` folders below the
   scan root are rated `info`, and the report says how many. API calls in those
   folders keep their severity.
-- `plan` and `--ingest` accept a CBOM up to 8 MB and 10,000 findings (extra
-  findings are dropped with a notice). Severity is recomputed, so a CBOM cannot
-  lower a finding, and ingested findings the scan already reported are dropped.
+- Reports list at most 50 findings per rule in a file and 10,000 per scan, most
+  severe first. The rest are counted by severity ("N more findings not shown"),
+  appear in every format, and still count for `--fail-on`. Skipped paths, archives
+  and ignored directories are listed up to 1,000 each in JSON, SARIF and CBOM, with
+  totals kept; text and HTML show fewer and point to `--format json`.
+- Ingested CBOMs (`plan` on a CBOM, or `--ingest`) are limited to 8 MiB and 10,000
+  findings. A large scan's own CBOM can be bigger than that: one with 10,000
+  findings is about 18 MB, so it cannot be fed back in. Severity is recomputed on
+  ingest, so a CBOM cannot lower a finding, and ingested findings the scan already
+  reported are dropped.
 - Python files that are too large, too complex or have a syntax error are listed
   as not scanned, with no fallback. They make `--fail-on` fail unless you pass
   `--allow-skips`, as do files over 5 MB.
