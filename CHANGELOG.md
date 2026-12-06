@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (6 Dec 2026)
 
-First version. Not on PyPI.
+First release, on PyPI as pqmigrate.
 
 - `pqmigrate scan` finds RSA, elliptic-curve, Diffie-Hellman, EdDSA and
   post-quantum use in Python, JavaScript and TypeScript, Go, Java, Rust and C/C++

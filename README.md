@@ -6,11 +6,11 @@ and the settings that use them. It reads files and never runs them. It works
 offline.
 
 ```sh
-pipx install git+https://github.com/adityasharma1307/pqmigrate
+pipx install pqmigrate
 pqmigrate scan .
 ```
 
-Python 3.10 or newer. It is not on PyPI yet.
+Python 3.10 or newer. Alternatively: `pipx install git+https://github.com/adityasharma1307/pqmigrate`.
 
 ## First result
 
@@ -163,7 +163,7 @@ jobs:
       # SARIF is written under $RUNNER_TEMP. A file already at that path is
       # removed first (the path itself, not a symlink target), so a committed or
       # symlinked pqmigrate.sarif in the checkout is not uploaded or overwritten.
-      - uses: adityasharma1307/pqmigrate@COMMIT_SHA  # pin to a release commit
+      - uses: adityasharma1307/pqmigrate@282e3ab390fedeeedcaf85d2c7aae466b36344c4  # v0.1.0
         with:
           fail-on: high  # optional
 ```
