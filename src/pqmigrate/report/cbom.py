@@ -1,7 +1,7 @@
 """CycloneDX 1.6 cryptography bill of materials (CBOM)."""
 
 from pqmigrate.model import Finding
-from pqmigrate.report import dumps_safe
+from pqmigrate.report import MAX_LISTED_PATHS, dumps_safe
 from pqmigrate.report._common import TOOL_NAME, safe_text, tool_version
 from pqmigrate.scan.result import ScanResult
 
@@ -108,8 +108,12 @@ def build_cbom(result: ScanResult) -> dict:
                         "name": "pqmigrate:skipped-path",
                         "value": f"{safe_text(path)} ({reason})",
                     }
-                    for path, reason in result.skipped_paths
+                    for path, reason in result.skipped_paths[:MAX_LISTED_PATHS]
                 ),
+                {
+                    "name": "pqmigrate:skipped_paths_not_listed",
+                    "value": str(max(0, len(result.skipped_paths) - MAX_LISTED_PATHS)),
+                },
                 # Disclosure only: never read back by --ingest.
                 {
                     "name": "pqmigrate:downgraded_in_tests",
@@ -128,8 +132,12 @@ def build_cbom(result: ScanResult) -> dict:
                 {"name": "pqmigrate:archives_not_unpacked", "value": str(len(result.archives))},
                 *(
                     {"name": "pqmigrate:archive-not-unpacked", "value": safe_text(path)}
-                    for path in result.archives
+                    for path in result.archives[:MAX_LISTED_PATHS]
                 ),
+                {
+                    "name": "pqmigrate:archives_not_listed",
+                    "value": str(max(0, len(result.archives) - MAX_LISTED_PATHS)),
+                },
             ],
         },
         "components": _unique_refs([_component(item) for item in result.findings]),

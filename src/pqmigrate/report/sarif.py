@@ -2,6 +2,7 @@
 
 from pqmigrate.model import Finding
 from pqmigrate.report import (
+    MAX_LISTED_PATHS,
     MAX_TEXT_SKIPS,
     coverage_note_line,
     coverage_notes,
@@ -133,12 +134,14 @@ def build_sarif(result: ScanResult) -> dict:
                     "skip_reasons": dict(result.skip_reasons),
                     "skipped_paths": [
                         {"path": safe_text(path), "reason": reason}
-                        for path, reason in result.skipped_paths
+                        for path, reason in result.skipped_paths[:MAX_LISTED_PATHS]
                     ],
+                    "skipped_paths_total": len(result.skipped_paths),
                     "coverage_gaps": [
                         {"path": safe_text(path), "reason": reason}
-                        for path, reason in result.coverage_gaps
+                        for path, reason in result.coverage_gaps[:MAX_LISTED_PATHS]
                     ],
+                    "coverage_gaps_total": len(result.coverage_gaps),
                     "downgraded_in_tests": result.downgraded_in_tests,
                     "findings_not_shown": result.findings_not_shown,
                     "ingested_not_shown": result.ingest_not_shown,

@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from pqmigrate.cli import cli
-from pqmigrate.report import render_json, render_text
+from pqmigrate.report import MAX_LISTED_PATHS, render_json, render_text
 from pqmigrate.report.cbom import render_cbom
 from pqmigrate.report.html import render_html
 from pqmigrate.report.sarif import render_sarif
@@ -257,6 +257,48 @@ class TestNamedKeyFileTests(TemporaryRoot):
         self.assertEqual(
             severities, {"deploy/test_server.key": "medium", "tests/server.key": "info"}
         )
+
+
+class ListedPathCapTests(TemporaryRoot):
+    """E33: archive, ignored-directory and skipped-path lists stop at 1,000 in every
+    format, with the totals kept, so a CBOM of a hostile tree stays ingestible."""
+
+    def setUp(self):
+        super().setUp()
+        for index in range(MAX_LISTED_PATHS + 5):
+            (self.root / f"a{index:04}.zip").write_bytes(b"")
+        for index in range(MAX_LISTED_PATHS + 3):
+            (self.root / f"p{index:04}" / "node_modules").mkdir(parents=True)
+        self.report = scan_report(self.root)
+
+    def test_every_format_lists_at_most_1000_and_keeps_totals(self):
+        self.assertEqual(len(self.report.archives), MAX_LISTED_PATHS + 5)
+        document = json.loads(render_json(self.report))
+        notes = document["coverage_notes"]
+        self.assertEqual(len(notes["archives_not_unpacked"]), MAX_LISTED_PATHS)
+        self.assertEqual(notes["archives_total"], MAX_LISTED_PATHS + 5)
+        self.assertEqual(len(notes["ignored_directories"]), MAX_LISTED_PATHS)
+        self.assertEqual(notes["ignored_directories_total"], MAX_LISTED_PATHS + 3)
+        self.assertEqual(len(document["skipped_paths"]), MAX_LISTED_PATHS)
+        self.assertEqual(document["summary"]["skipped_paths_not_listed"], 3)
+        properties = json.loads(render_sarif(self.report))["runs"][0]["properties"]
+        self.assertEqual(len(properties["skipped_paths"]), MAX_LISTED_PATHS)
+        self.assertEqual(properties["skipped_paths_total"], MAX_LISTED_PATHS + 3)
+        self.assertEqual(len(properties["coverage_notes"]["archives_not_unpacked"]), 1000)
+        rows = json.loads(render_cbom(self.report))["metadata"]["properties"]
+        names = [row["name"] for row in rows]
+        self.assertEqual(names.count("pqmigrate:archive-not-unpacked"), MAX_LISTED_PATHS)
+        self.assertEqual(names.count("pqmigrate:skipped-path"), MAX_LISTED_PATHS)
+        values = {row["name"]: row["value"] for row in rows}
+        self.assertEqual(values["pqmigrate:archives_not_unpacked"], str(MAX_LISTED_PATHS + 5))
+        self.assertEqual(values["pqmigrate:archives_not_listed"], "5")
+        self.assertEqual(values["pqmigrate:skipped_paths_not_listed"], "3")
+        self.assertIn("1005 archives not unpacked", render_text(self.report))
+
+    def test_the_cbom_stays_small(self):
+        # At most 1,000 skipped paths and 1,000 archives are listed (about 210 KB here);
+        # 100,000 archives gave a 10 MB CBOM that --ingest refused (8 MB cap).
+        self.assertLess(len(render_cbom(self.report)), 500_000)
 
 
 if __name__ == "__main__":

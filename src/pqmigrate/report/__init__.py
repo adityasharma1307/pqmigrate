@@ -12,6 +12,9 @@ from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import MAX_FINDINGS, MAX_FINDINGS_PER_FILE_RULE, ScanResult
 
 MAX_TEXT_SKIPS = 20
+# Paths listed per list (skipped paths, gaps, ignored directories, archives) in the JSON,
+# SARIF and CBOM reports; totals are always given. Keeps a CBOM under the ingest size cap.
+MAX_LISTED_PATHS = 1_000
 _REASONS = {
     "analysis_error": "could not be analysed",
     "changed": "changed during scan",
@@ -81,6 +84,12 @@ def render_json(result: ScanResult) -> str:
                     if result.not_shown_severities
                     else {}
                 ),
+                # Present only when skipped_paths below is cut at MAX_LISTED_PATHS.
+                **(
+                    {"skipped_paths_not_listed": len(result.skipped_paths) - MAX_LISTED_PATHS}
+                    if len(result.skipped_paths) > MAX_LISTED_PATHS
+                    else {}
+                ),
                 # Present only when static test keys or certificates were lowered to info.
                 **(
                     {"downgraded_in_tests": result.downgraded_in_tests}
@@ -90,7 +99,8 @@ def render_json(result: ScanResult) -> str:
             },
             "findings": [asdict(item) for item in result.findings],
             "skipped_paths": [
-                {"path": path, "reason": reason} for path, reason in result.skipped_paths
+                {"path": path, "reason": reason}
+                for path, reason in result.skipped_paths[:MAX_LISTED_PATHS]
             ],
             # Not scanned by design; listed so the gap is visible, never a --fail-on failure.
             "coverage_notes": coverage_notes(result),
@@ -167,10 +177,14 @@ def downgraded_text(count: int) -> str:
 
 def coverage_notes(result: ScanResult, text=str) -> dict:
     """Ignored directories and archives not unpacked, for machine-readable reports. These are
-    disclosure only: they never fail --fail-on, and CBOM ingest never reads them back."""
+    disclosure only: they never fail --fail-on, and CBOM ingest never reads them back.
+    Each list stops at MAX_LISTED_PATHS; the totals are always given."""
+    directories, archives = result.ignored_directories, result.archives
     return {
-        "ignored_directories": [text(path) for path in result.ignored_directories],
-        "archives_not_unpacked": [text(path) for path in result.archives],
+        "ignored_directories": [text(path) for path in directories[:MAX_LISTED_PATHS]],
+        "ignored_directories_total": len(directories),
+        "archives_not_unpacked": [text(path) for path in archives[:MAX_LISTED_PATHS]],
+        "archives_total": len(archives),
         "fails_fail_on": False,
     }
 
