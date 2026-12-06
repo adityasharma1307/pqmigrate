@@ -186,6 +186,14 @@ def _classify(name: str, primitive: str | None, table: tuple[_Mapping, ...]) -> 
     return None
 
 
+def _scan_relative(location: str) -> bool:
+    """Whether LOCATION could be a path below a scan root: not absolute, not a drive path,
+    and with no `.` or `..` component (on either separator)."""
+    if location[0] in "/\\" or location[1:2] == ":":
+        return False
+    return not any(part in {".", ".."} for part in re.split(r"[/\\]", location))
+
+
 def _occurrences(component: dict, fallback: str) -> list[tuple[str, int | None]]:
     found = []
     for item in _list(_dict(component.get("evidence")).get("occurrences"))[:MAX_OCCURRENCES]:
@@ -193,6 +201,10 @@ def _occurrences(component: dict, fallback: str) -> list[tuple[str, int | None]]
         location = _text(item.get("location"), MAX_PATH_LENGTH)
         if location is None:
             continue
+        if not _scan_relative(location):
+            # `../../etc/passwd` or `/abs/path` from a file must not look like a real
+            # path in SARIF (a uri relative to the checkout), text or HTML.
+            location = fallback
         line = item.get("line")
         found.append((location, line if type(line) is int and 0 < line <= MAX_LINE else None))
     # Repeated identical occurrences collapse into one place.

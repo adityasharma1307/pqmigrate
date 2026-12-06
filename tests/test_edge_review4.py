@@ -301,5 +301,62 @@ class ListedPathCapTests(TemporaryRoot):
         self.assertLess(len(render_cbom(self.report)), 500_000)
 
 
+class IngestedPathTests(TemporaryRoot):
+    """E19: a `..`, absolute or drive location in an ingested CBOM never reaches a report
+    as a path, so it cannot look like a file outside (or inside) the checkout."""
+
+    HOSTILE = [
+        "../../../etc/passwd",
+        "/etc/passwd",
+        "a/../../b",
+        "..\\..\\x",
+        "C:\\Windows\\x",
+        "./x",
+    ]
+
+    def ingest(self, location, fmt):
+        component = own_component("source.rsa.key", 3)
+        component["evidence"]["occurrences"][0]["location"] = location
+        document = {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "version": 1,
+            "components": [component],
+        }
+        cbom = self.write("in.cdx.json", json.dumps(document))
+        (self.root / "empty").mkdir(exist_ok=True)
+        result = CliRunner().invoke(
+            cli, ["scan", str(self.root / "empty"), "--ingest", str(cbom), "--format", fmt]
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        return result.output
+
+    def test_no_format_carries_the_hostile_path(self):
+        for location in self.HOSTILE:
+            for fmt in ("text", "json", "sarif", "html", "cbom"):
+                with self.subTest(location=location, format=fmt):
+                    output = self.ingest(location, fmt)
+                    self.assertNotIn("passwd", output)
+                    self.assertNotIn("Windows", output)
+                    self.assertIn("RSA", output)
+
+    def test_sarif_uri_is_a_plain_relative_name(self):
+        for location in self.HOSTILE:
+            with self.subTest(location=location):
+                run = json.loads(self.ingest(location, "sarif"))["runs"][0]
+                uri = run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"][
+                    "uri"
+                ]
+                self.assertTrue(uri.startswith("in.cdx.json%23"), uri)
+                self.assertNotIn("..", uri)
+                self.assertFalse(uri.startswith("/"))
+
+    def test_ordinary_nested_paths_are_kept(self):
+        for location in ("src/app.py", "src/a..b/app.py", ".github/x.py"):
+            with self.subTest(location=location):
+                found = json.loads(self.ingest(location, "json"))["findings"]
+                self.assertEqual(found[0]["location"]["path"], location)
+
+
 if __name__ == "__main__":
     unittest.main()
