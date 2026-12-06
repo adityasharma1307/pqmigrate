@@ -6,7 +6,7 @@ import tokenize as python_tokenize
 from collections.abc import Callable, Iterator
 
 from pqmigrate.model import Finding
-from pqmigrate.rules import Match, RuleTable
+from pqmigrate.rules import Match, Rule, RuleTable
 from pqmigrate.scan.bindings import (
     go_bindings,
     is_crypto_require,
@@ -41,6 +41,7 @@ _LANGUAGES = {
     ".hxx": "c",
     ".rs": "rust",
 }
+SOURCE_SUFFIXES = frozenset(_LANGUAGES)
 # A C or C++ file is only matched when it includes a crypto library header, so a project's
 # own function with the same name as an OpenSSL call is not reported.
 _C_HEADERS = ("openssl/", "oqs/", "sodium", "wolfssl/", "mbedtls/", "psa/crypto")
@@ -50,16 +51,53 @@ _WEB_PREFIXES = ("globalThis.crypto.", "node.crypto.webcrypto.")
 _OBJECT_END = {"(", "[", "{"}
 
 
-def _crypto_header(tokens: list[Token]) -> bool:
-    for i, token in enumerate(tokens[:-2]):
-        if token.text != "#" or tokens[i + 1].text != "include":
-            continue
-        header = tokens[i + 2]
-        name = header.literal
-        if name is None and header.text == "<":
-            name = "".join(part.text for part in tokens[i + 3 : i + 19]).partition(">")[0]
-        if name and name.startswith(_C_HEADERS):
+class FindingBudget:
+    """Builds at most CAP findings per rule in one file. Later matches keep only their rule
+    and line, which is enough to count them by severity without building each finding."""
+
+    def __init__(self, cap: int) -> None:
+        self.cap = cap
+        self.counts: dict[str, int] = {}
+        self.overflow: list[tuple[Rule, int | None]] = []
+
+    def allow(self, rule: Rule, line: int | None) -> bool:
+        count = self.counts.get(rule.id, 0) + 1
+        self.counts[rule.id] = count
+        if count <= self.cap:
             return True
+        self.overflow.append((rule, line))
+        return False
+
+
+def _header_name(tokens: list[Token], index: int) -> str | None:
+    """The header named by the tokens at INDEX: `"x.h"` or `<x.h>`."""
+    if index >= len(tokens):
+        return None
+    header = tokens[index]
+    if (name := header.literal) is not None:
+        return name
+    if header.text == "<":
+        return "".join(part.text for part in tokens[index + 1 : index + 17]).partition(">")[0]
+    return None
+
+
+def _crypto_header(tokens: list[Token]) -> bool:
+    """Whether the file includes a crypto library header, directly or through a macro
+    (`#define H <openssl/rsa.h>` then `#include H`)."""
+    macros: dict[str, str] = {}
+    for i, token in enumerate(tokens[:-2]):
+        if token.text != "#":
+            continue
+        directive = tokens[i + 1].text
+        if directive == "define" and tokens[i + 2].kind == "name":
+            if (defined := _header_name(tokens, i + 3)) is not None:
+                macros[tokens[i + 2].text] = defined
+        elif directive == "include":
+            name = _header_name(tokens, i + 2)
+            if name is None and tokens[i + 2].kind == "name":
+                name = macros.get(tokens[i + 2].text)
+            if name and name.startswith(_C_HEADERS):
+                return True
     return False
 
 
@@ -154,7 +192,7 @@ _RUST_BEFORE_PATH = frozenset(
 
 
 def _rust_findings(
-    tokens: list[Token], path: str, matches: dict[str, list[Match]]
+    tokens: list[Token], path: str, matches: dict[str, list[Match]], budget: FindingBudget
 ) -> Iterator[Finding]:
     names, shadowed, in_use, globs = rust_bindings(tokens)
     through_glob = _rust_glob_index(globs, matches)
@@ -216,7 +254,7 @@ def _rust_findings(
             end = _skip_generics(tokens, end + 1)
         is_call = end < count and tokens[end].text == "("
         for match in matches[symbol]:
-            if match.member or is_call:
+            if (match.member or is_call) and budget.allow(match.rule, token.line):
                 yield match.rule.finding(
                     path, token.line, token.position, "source", confidence="medium"
                 )
@@ -256,11 +294,11 @@ def _skip_generics(tokens: list[Token], index: int) -> int:
 
 
 def _token_findings(
-    text: str, language: str, path: str, matches: dict[str, list[Match]]
+    text: str, language: str, path: str, matches: dict[str, list[Match]], budget: FindingBudget
 ) -> Iterator[Finding]:
     tokens = tokenize(text, language)
     if language == "rust":
-        yield from _rust_findings(tokens, path, matches)
+        yield from _rust_findings(tokens, path, matches, budget)
         return
     if language == "javascript":
         scopes, aliases = javascript_bindings(tokens), {}
@@ -302,9 +340,10 @@ def _token_findings(
                 argument = arguments[position]
                 if argument is None or match.argument.fullmatch(argument) is None:
                     continue
-            yield match.rule.finding(
-                path, token.line, token.position, "source", confidence="medium"
-            )
+            if budget.allow(match.rule, token.line):
+                yield match.rule.finding(
+                    path, token.line, token.position, "source", confidence="medium"
+                )
 
 
 def source_hints(rules: RuleTable) -> dict[str, re.Pattern[bytes]]:
@@ -324,8 +363,16 @@ def source_hints(rules: RuleTable) -> dict[str, re.Pattern[bytes]]:
 
 
 def detect_source(
-    data: bytes, path: str, rules: RuleTable, hints: dict[str, re.Pattern[bytes]]
+    data: bytes,
+    path: str,
+    rules: RuleTable,
+    hints: dict[str, re.Pattern[bytes]],
+    budget: FindingBudget | None = None,
 ) -> Iterator[Finding]:
+    """Source findings in one file. With a BUDGET, matches past its per-rule cap are only
+    recorded in budget.overflow; without one, every match is built."""
+    if budget is None:
+        budget = FindingBudget(cap=2**62)
     stem, _, extension = path.rsplit("/", 1)[-1].rpartition(".")
     language = _LANGUAGES.get("." + extension.lower()) if stem else None
     if language is None or language not in hints or b"\0" in data:
@@ -338,7 +385,9 @@ def detect_source(
         ):
             raise SourceSkipped("python_complexity")
     if not hints[language].search(data) and (language != "python" or data.isascii()):
-        return
+        # A C name can be split by a backslash-newline, so the hint is not found in the bytes.
+        if language != "c" or (b"\\\n" not in data and b"\\\r" not in data):
+            return
     try:
         encoding = "utf-8-sig"
         if language == "python":
@@ -361,6 +410,8 @@ def detect_source(
                     and all(match.argument.fullmatch(value) for value in call.literals)
                 ):
                     continue
+                if not budget.allow(match.rule, call.line):
+                    continue
                 yield match.rule.finding(
                     path,
                     call.line,
@@ -369,4 +420,4 @@ def detect_source(
                     confidence="medium" if call.inferred else "high",
                 )
     else:
-        yield from _token_findings(text, language, path, matches)
+        yield from _token_findings(text, language, path, matches, budget)

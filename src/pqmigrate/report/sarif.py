@@ -2,10 +2,13 @@
 
 from pqmigrate.model import Finding
 from pqmigrate.report import (
+    MAX_LISTED_PATHS,
     MAX_TEXT_SKIPS,
     coverage_note_line,
     coverage_notes,
     dumps_safe,
+    findings_not_shown_line,
+    not_shown_line,
     reason_text,
 )
 from pqmigrate.report._common import TOOL_NAME, TOOL_URI, path_uri, safe_text, tool_version
@@ -112,7 +115,15 @@ def build_sarif(result: ScanResult) -> dict:
                         ]
                         + [
                             {"level": "note", "message": {"text": note}}
-                            for note in (coverage_note_line(result),)
+                            for note in (
+                                coverage_note_line(result),
+                                findings_not_shown_line(result.findings_not_shown)
+                                if result.findings_not_shown
+                                else None,
+                                not_shown_line(result.ingest_not_shown)
+                                if result.ingest_not_shown
+                                else None,
+                            )
                             if note is not None
                         ],
                     }
@@ -123,13 +134,18 @@ def build_sarif(result: ScanResult) -> dict:
                     "skip_reasons": dict(result.skip_reasons),
                     "skipped_paths": [
                         {"path": safe_text(path), "reason": reason}
-                        for path, reason in result.skipped_paths
+                        for path, reason in result.skipped_paths[:MAX_LISTED_PATHS]
                     ],
+                    "skipped_paths_total": len(result.skipped_paths),
                     "coverage_gaps": [
                         {"path": safe_text(path), "reason": reason}
-                        for path, reason in result.coverage_gaps
+                        for path, reason in result.coverage_gaps[:MAX_LISTED_PATHS]
                     ],
+                    "coverage_gaps_total": len(result.coverage_gaps),
                     "downgraded_in_tests": result.downgraded_in_tests,
+                    "findings_not_shown": result.findings_not_shown,
+                    "ingested_not_shown": result.ingest_not_shown,
+                    "not_shown_by_severity": dict(result.not_shown_severities),
                     "coverage_notes": coverage_notes(result, safe_text),
                 },
             }

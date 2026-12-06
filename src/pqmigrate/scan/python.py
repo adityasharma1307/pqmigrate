@@ -2,6 +2,7 @@
 
 import ast
 import io
+import re
 import tokenize
 import warnings
 from collections.abc import Iterator
@@ -169,13 +170,42 @@ def _symbol(expr: ast.AST, scope: _Scope) -> str | None:
 
 def calls(source: str) -> Iterator[PythonCall]:
     try:
-        if len(source) > _MAX_STATEMENT_TOKENS:
+        if len(source) > _MAX_STATEMENT_TOKENS and not _statements_are_short(source):
             _check_statements(source)
         yield from _calls(source)
     except (MemoryError, RecursionError):
         raise SourceSkipped("python_complexity") from None
     except (SyntaxError, ValueError, tokenize.TokenError):
         raise SourceSkipped("python_syntax") from None
+
+
+_SIMPLE_STRING = re.compile(r"\"[^\"\\\n]*\"|'[^'\\\n]*'")
+
+
+def _statements_are_short(source: str) -> bool:
+    """True only when no statement can have more than _MAX_STATEMENT_TOKENS tokens, so the
+    tokenizer pass can be skipped. A token is at least one character, so a physical line of
+    at most that many characters is safe; a logical line that spans lines needs a backslash,
+    a triple-quoted string, or a bracket left open at the end of a line, and every line
+    here is checked to have none (strings removed, comments cut, brackets balanced). Any
+    doubt (an unusual line, a quote left over, `\\r`) returns False and the exact check runs.
+    """
+    if "\\" in source or '"""' in source or "'''" in source or "\r" in source:
+        return False
+    for line in source.split("\n"):
+        if len(line) > _MAX_STATEMENT_TOKENS:
+            return False
+        if '"' in line or "'" in line:
+            line = _SIMPLE_STRING.sub("", line)
+            if '"' in line or "'" in line:
+                return False
+        if "#" in line:
+            line = line[: line.index("#")]
+        if line.count("(") + line.count("[") + line.count("{") != (
+            line.count(")") + line.count("]") + line.count("}")
+        ):
+            return False
+    return True
 
 
 def _check_statements(source: str) -> None:
@@ -240,6 +270,8 @@ def _calls(source: str) -> Iterator[PythonCall]:
                 pending.extend((child, scope) for child in value if isinstance(child, ast.AST))
             elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
                 pending.append((value, scope))
+    # In source order, so a per-rule cap on findings keeps the first ones in the file.
+    visited_calls.sort(key=lambda entry: (entry[0].lineno, entry[0].col_offset))
     for node, scope in visited_calls:
         if (symbol := _symbol(node.func, scope)) is not None:
             argument = node.args[0] if node.args else None

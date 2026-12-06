@@ -37,6 +37,10 @@ def write_report(path: Path, text: str) -> None:
     directory on the way to PATH that is a link (other than a root-owned system link) is
     refused, so the report cannot be steered into another directory.
     """
+    if ".." in Path(path).parts:
+        # `link/..` is resolved by the kernel to the link target's parent, while the checks
+        # below see the lexical path, so `..` is refused rather than interpreted.
+        raise UnsafeOutput("contains a '..' component")
     try:
         current = os.lstat(path)
     except FileNotFoundError:

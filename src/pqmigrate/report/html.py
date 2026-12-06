@@ -5,7 +5,15 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from pqmigrate.model import Finding
-from pqmigrate.report import MAX_TEXT_SKIPS, _citations, coverage_note_line, reason_text
+from pqmigrate.report import (
+    MAX_TEXT_SKIPS,
+    _citations,
+    coverage_note_line,
+    downgraded_text,
+    findings_not_shown_line,
+    not_shown_line,
+    reason_text,
+)
 from pqmigrate.report._common import safe_text, tool_version
 from pqmigrate.rules import load_rules
 from pqmigrate.scan.result import ScanResult
@@ -128,6 +136,19 @@ def render_html(result: ScanResult) -> str:
         f'<p class="muted">Scanned {result.scanned_files} {unit}, skipped {result.skipped}. '
         f"{len(findings)} findings. pqmigrate {_text(tool_version())}. Rule-based: it will "
         "miss things.</p>",
+        *(
+            f"<p><b>{_text(line)}</b></p>"
+            for line in (
+                findings_not_shown_line(result.findings_not_shown)
+                if result.findings_not_shown
+                else None,
+                not_shown_line(result.ingest_not_shown) if result.ingest_not_shown else None,
+                downgraded_text(result.downgraded_in_tests).capitalize() + "."
+                if result.downgraded_in_tests
+                else None,
+            )
+            if line is not None
+        ),
         '<div class="cards">',
         *_cards(findings, result),
         "</div>",

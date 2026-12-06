@@ -8,6 +8,7 @@ import click
 from pqmigrate.ingest import is_cbom, read_cbom
 from pqmigrate.plan import build_plan, render_plan_json, render_plan_text
 from pqmigrate.scan import resolve_root, scan_report
+from pqmigrate.scan.result import reaches
 
 _SEVERITY = ("info", "low", "medium", "high")  # same order as `scan --fail-on`
 
@@ -33,6 +34,8 @@ def plan_command(
     """
     gaps: tuple[tuple[str, str], ...] = ()
     not_shown = 0
+    findings_not_shown = 0
+    dropped: dict[str, int] = {}
     try:
         path = resolve_root(path)
         if is_cbom(path):
@@ -41,20 +44,23 @@ def plan_command(
             except ValueError as error:
                 raise click.ClickException(f"Could not read the CBOM: {error}.") from None
             findings, not_shown = imported.findings, imported.not_shown
+            dropped = imported.not_shown_severities
         else:
             result = scan_report(path, exclude=exclude)
             findings, gaps = result.findings, result.coverage_gaps
+            findings_not_shown, dropped = result.findings_not_shown, result.not_shown_severities
     except FileNotFoundError:
         raise click.ClickException("Plan path does not exist.") from None
     except (OSError, ValueError):
         raise click.ClickException(
             "Could not read the plan path or load the bundled rules."
         ) from None
-    plan = replace(build_plan(findings, gaps), not_shown=not_shown)
+    plan = replace(
+        build_plan(findings, gaps), not_shown=not_shown, findings_not_shown=findings_not_shown
+    )
     click.echo(render_plan_json(plan) if output_format == "json" else render_plan_text(plan))
     if fail_on is not None:
-        threshold = _SEVERITY.index(fail_on)
-        if any(_SEVERITY.index(item.severity) >= threshold for item in findings):
+        if reaches(findings, dropped, fail_on):
             raise click.exceptions.Exit(1)
         if gaps and not allow_skips:
             click.echo(

@@ -377,6 +377,26 @@ def _rust_use_tree(
     return index
 
 
+_USE_SYMBOLS = frozenset({"::", "{", "}", ",", "*"})
+_NOT_IN_USE = _RUST_ITEMS | {
+    "use",
+    "let",
+    "impl",
+    "pub",
+    "extern",
+    "unsafe",
+    "async",
+    "macro_rules",
+}
+
+
+def _in_use_tail(token: Token) -> bool:
+    """Whether TOKEN can still belong to a `use` declaration (a path, braces, `as`, `*`)."""
+    if token.kind == "name":
+        return token.text not in _NOT_IN_USE
+    return token.text in _USE_SYMBOLS
+
+
 def rust_bindings(
     tokens: list[Token],
 ) -> tuple[dict[str, str | None], set[str], set[int], tuple[str, ...]]:
@@ -394,9 +414,15 @@ def rust_bindings(
         if token.text == "use" and previous in {"", ";", "}", "{", "pub", ")", "]"}:
             start = index
             index = _rust_use_tree(tokens, index + 1, [], names, globs=globs)
-            while index < len(tokens) and tokens[index].text != ";":
+            # Skip to the `;`, but stop at anything a `use` cannot contain (an item keyword,
+            # a call, a block) so a stray `use` without `;` does not hide the code after it.
+            while index < len(tokens) and tokens[index].text != ";" and _in_use_tail(tokens[index]):
                 index += 1
-            in_use.update(range(start, index + 1))
+            if index < len(tokens) and tokens[index].text == ";":
+                in_use.update(range(start, index + 1))
+            else:
+                in_use.update(range(start, index))
+                index -= 1
         elif (
             token.text == "extern" and index + 2 < len(tokens) and tokens[index + 1].text == "crate"
         ):
