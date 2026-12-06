@@ -123,8 +123,16 @@ class SarifPathContractTests(unittest.TestCase):
         bash = shutil.which("bash")
         self.assertIsNotNone(bash, "bash is needed to run the Action's path check")
         script = sarif_path_snippet() + '\nprintf "%s" "$SARIF_FILE"\n'
+        # Run it from a file, as the Actions runner does. Git for Windows bash re-parses a
+        # `-c` argument and drops the backslash in `${temp//\\//}`, which a file avoids.
+        with tempfile.TemporaryDirectory() as holder:
+            path = Path(holder) / "sarif-path.sh"
+            path.write_text(script, encoding="utf-8", newline="\n")
+            return self._run_file(bash, path, temp, name)
+
+    def _run_file(self, bash, path, temp, name):
         return subprocess.run(
-            [bash, "-c", script],
+            [bash, str(path)],
             capture_output=True,
             text=True,
             env={
