@@ -302,7 +302,14 @@ class ScanTests(unittest.TestCase):
     def test_bundle_rules_are_cited(self):
         rules = load_rules()
         self.assertLessEqual(
-            {"nist-fips-203", "nist-fips-204", "nist-fips-205", "nist-ir-8547", "cnsa-2.0"},
+            {
+                "nist-fips-203",
+                "nist-fips-204",
+                "nist-fips-205",
+                "nist-ir-8547",
+                "cnsa-2.0",
+                "nsa-cnsa-2.0-advisory",
+            },
             rules.sources.keys(),
         )
         source_ids = {

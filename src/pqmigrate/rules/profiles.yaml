@@ -95,4 +95,4 @@ hash-digest:
   severity: info
   quantum_status: weakened_by_grover
   fix: No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512).
-  source_ids: [nist-ir-8547, cnsa-2.0]
+  source_ids: [nist-ir-8547, cnsa-2.0, nsa-cnsa-2.0-advisory]

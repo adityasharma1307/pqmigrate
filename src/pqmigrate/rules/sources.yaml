@@ -17,9 +17,14 @@ nist-ir-8547:
   scope: NIST standards and guidelines; earlier federal deadlines apply to certain sensitive systems.
   timeline: NIST deprecates quantum-vulnerable public-key cryptography after 2030 and disallows it after 2035.
 cnsa-2.0:
-  title: "NSA: Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ"
+  title: "CNSA 2.0 FAQ, version 2.2"
   published: "2026-10"
   url: https://www.nsa.gov/Press-Room/Digital-Media-Center/Document-Gallery/igphoto/2003071836/
+  scope: U.S. National Security Systems; not a general deadline.
+nsa-cnsa-2.0-advisory:
+  title: "Announcing the Commercial National Security Algorithm Suite 2.0"
+  published: "2022-09-07"
+  url: https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF
   scope: U.S. National Security Systems; not a general deadline.
 ietf-rfc-10024:
   title: "RFC 10024: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3"
