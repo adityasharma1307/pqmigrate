@@ -2,8 +2,10 @@
 
 import json
 import os
+import random
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -15,8 +17,9 @@ from pqmigrate.report import MAX_LISTED_PATHS, render_json, render_text
 from pqmigrate.report.cbom import render_cbom
 from pqmigrate.report.html import render_html
 from pqmigrate.report.sarif import render_sarif
+from pqmigrate.scan import python as python_scan
 from pqmigrate.scan import scan_report
-from pqmigrate.scan.result import MAX_FINDINGS, MAX_FINDINGS_PER_FILE_RULE, reaches
+from pqmigrate.scan.result import MAX_FINDINGS, MAX_FINDINGS_PER_FILE_RULE, SourceSkipped, reaches
 
 RSA = "from cryptography.hazmat.primitives.asymmetric import rsa\n"
 RSA_CALL = "rsa.generate_private_key(65537, 2048)\n"
@@ -356,6 +359,55 @@ class IngestedPathTests(TemporaryRoot):
             with self.subTest(location=location):
                 found = json.loads(self.ingest(location, "json"))["findings"]
                 self.assertEqual(found[0]["location"]["path"], location)
+
+
+class StatementShortcutTests(unittest.TestCase):
+    """The tokenizer pass is skipped only when it could not have refused the file."""
+
+    PIECES = ["x", "1", "+", ",", "(", ")", "[", "]", "{", "}", "'", '"', "'a'", '"b"', "#",
+              "\\", "\n", "\n", "\n", " ", "f(", "))", '"""', "\t", "'(", ")'", "# (", "\r"]  # fmt: skip
+
+    def exact_refuses(self, source):
+        try:
+            python_scan._check_statements(source)
+        except SourceSkipped:
+            return True
+        except Exception:  # noqa: BLE001 - a tokenizer error is not a complexity refusal
+            return False
+        return False
+
+    def test_a_shortcut_never_lets_through_a_file_the_exact_check_refuses(self):
+        rng = random.Random(1234)
+        shortcuts = refusals = 0
+        for _ in range(6000):
+            pool = [*rng.sample(self.PIECES, rng.randint(3, 8)), "x", "\n"]
+            source = "".join(rng.choice(pool) for _ in range(rng.randint(5, 60)))
+            with unittest.mock.patch.object(python_scan, "_MAX_STATEMENT_TOKENS", 8):
+                shortcut = python_scan._statements_are_short(source)
+                refused = self.exact_refuses(source)
+            shortcuts += shortcut
+            refusals += refused
+            if shortcut:
+                self.assertFalse(refused, repr(source))
+        # Both outcomes were really exercised.
+        self.assertGreater(shortcuts, 100)
+        self.assertGreater(refusals, 100)
+
+    def test_known_shapes(self):
+        short = "import os\nx = f(1, 'a)')  # (\n" * 100
+        self.assertTrue(python_scan._statements_are_short(short))
+        for source in (
+            "x = (\n" + "1,\n" * 2000 + ")\n",
+            "x = 1 + \\\n" + "1 + \\\n" * 2000 + "1\n",
+            'x = """\n' + "a\n" * 2000 + '"""\n',
+            "x = f(" + "1, " * 2000 + ")\n",
+            "x = (')'\n" + "1,\n" * 2000 + ")\n",
+        ):
+            self.assertFalse(python_scan._statements_are_short(source))
+
+    def test_a_huge_multi_line_statement_is_still_refused(self):
+        with self.assertRaises(SourceSkipped):
+            list(python_scan.calls("x = [\n" + "1,\n" * 2000 + "]\n"))
 
 
 if __name__ == "__main__":
