@@ -140,8 +140,8 @@ pqmigrate does not choose one for you.
 
 Key exchange and RSA encryption protect data in transit that someone could record
 now and decrypt later, so the plan puts those first. Signatures and certificates
-can only be forged once the machine exists, but roots of trust take years to
-replace, so it asks you to start on those early.
+can only be forged once a large quantum computer exists, but roots of trust take
+years to replace, so begin that work now.
 
 ## GitHub Action
 
@@ -160,6 +160,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # SARIF is written under $RUNNER_TEMP. A file already at that path is
+      # removed first (the path itself, not a symlink target), so a committed or
+      # symlinked pqmigrate.sarif in the checkout is not uploaded or overwritten.
       - uses: adityasharma1307/pqmigrate@COMMIT_SHA  # pin to a release commit
         with:
           fail-on: high  # optional
@@ -173,17 +176,16 @@ whether findings or skipped files caused it.
 
 The action installs pqmigrate into a temporary virtual environment and runs the
 installed `pqmigrate` command from a temporary directory, so a scanned repository
-cannot shadow its imports. The SARIF report is written under the runner's
-temporary directory, not the checkout, and any file already at that path is
-removed first (the path itself, not a symlink target). A `pqmigrate.sarif`
-committed in the repository, or a symlink of that name, is not uploaded and is
-not overwritten. Leave `path` at the repository root unless you want
-code-scanning file links to start under a subdirectory.
+cannot shadow its imports. The SARIF report goes in the runner's temporary
+directory, not the checkout. A `pqmigrate.sarif` already in the repository is
+left alone and is not uploaded. Leave `path` at the repository root unless you
+want code-scanning file links to start under a subdirectory.
 
 ## Limits
 
-It is rule-based and will miss things. A clean scan means the rules found nothing;
-it is not a vulnerability scan, a compliance check or a proof that code is safe.
+It is rule-based and will miss things. A clean scan means the rules found nothing.
+This is not a vulnerability scanner, and it does not check compliance or prove that
+the code is safe.
 Known gaps:
 
 - No lockfile scanning.
