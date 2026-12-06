@@ -13,7 +13,7 @@ import yaml
 from click.testing import CliRunner
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
-from hostile_names import unsupported, write
+from hostile_names import undecodable, unsupported, write
 
 from pqmigrate.cli import cli
 from pqmigrate.report import render_json, render_text
@@ -427,8 +427,8 @@ class HostileNameRenderTests(unittest.TestCase):
         # (name, source). The first two are not valid UTF-8 (a lone surrogate after
         # os.fsdecode); the last two need no such bytes, so Windows and macOS still run them.
         names = [
-            (os.fsdecode(b"bad\xff\n\x1b[31mname.py"), RSA_SOURCE),
-            (os.fsdecode(b"skip\xfe.py"), RSA_SOURCE + 'print "x"\n'),
+            (undecodable(b"bad\xff\n\x1b[31mname.py"), RSA_SOURCE),
+            (undecodable(b"skip\xfe.py"), RSA_SOURCE + 'print "x"\n'),
             ("bidi\u202ename'onmouseover='x.py", RSA_SOURCE),
             ("skip\u202e.py", RSA_SOURCE + 'print "x"\n'),
         ]

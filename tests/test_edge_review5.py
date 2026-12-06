@@ -1,6 +1,5 @@
 """Regression tests for the last edge-review items (E16 lexer gaps, hostile names)."""
 
-import os
 import tempfile
 import time
 import unittest
@@ -140,7 +139,7 @@ class HostileNameRulesTests(unittest.TestCase):
     CONTROL = "unsafe\x1b[31m\n.py"
     BACKSLASH = r"unsafe\x1b[31m\n.py"
     PORTABLE = "unsafe\u202e'onmouseover=x;$(id)&.py"
-    SURROGATE = os.fsdecode(b"bad\xff.py")
+    SURROGATE = hostile_names.undecodable(b"bad\xff.py")
 
     def reason(self, name, *, system):
         os_name = "nt" if system == "windows" else "posix"

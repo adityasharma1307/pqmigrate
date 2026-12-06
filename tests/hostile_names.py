@@ -18,6 +18,19 @@ def _lone_surrogate(name: str) -> bool:
     return any(0xD800 <= ord(char) <= 0xDFFF for char in name)
 
 
+def undecodable(raw: bytes) -> str:
+    """The name that POSIX os.fsdecode gives for RAW, which is not valid UTF-8.
+
+    On Windows os.fsdecode raises for such bytes, so a module or setUp that called it would
+    error before `unsupported` could give the reason. This builds the same string (lone
+    surrogates via surrogateescape) on every platform; `unsupported` then decides.
+    """
+    name = raw.decode("utf-8", "surrogateescape")
+    if os.name != "nt":
+        assert name == os.fsdecode(raw), (name, os.fsdecode(raw))
+    return name
+
+
 def unsupported(name: str) -> str | None:
     """Why this platform cannot create a file called NAME, or None if it can.
 

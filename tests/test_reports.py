@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import subprocess
 import sys
@@ -12,7 +11,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
-from hostile_names import unsupported, write
+from hostile_names import undecodable, unsupported, write
 from jsonschema import Draft4Validator, Draft7Validator
 from referencing import Registry, Resource
 
@@ -322,7 +321,7 @@ class HostileNameTests(unittest.TestCase):
     def test_scan_of_surrogateescape_file_names_when_the_os_allows_them(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            name = os.fsdecode(b"bad\xff.py")  # "bad\udcff.py"
+            name = undecodable(b"bad\xff.py")  # "bad\udcff.py"
             if (reason := unsupported(name)) is not None:
                 self.skipTest(reason)
             write(root, name, PYTHON_RSA)
