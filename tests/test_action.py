@@ -193,7 +193,6 @@ class SarifPathContractTests(unittest.TestCase):
             self.assertEqual(canary.read_text(encoding="utf-8"), "untouched")
 
 
-
 def input_check_snippet():
     text = (ROOT / "action.yml").read_text(encoding="utf-8")
     start = text.index("# input-check:begin")
@@ -252,7 +251,7 @@ class InputCheckContractTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
     def test_a_newline_plus_fake_output_line_is_rejected(self):
-        completed = self.run_check( **{"sarif-file": "report.sarif\nexit-code=0\nfail-reason=none"} )
+        completed = self.run_check(**{"sarif-file": "report.sarif\nexit-code=0\nfail-reason=none"})
         self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
         self.assertIn("sarif-file", completed.stdout)
         self.assertIn("line feed", completed.stdout)

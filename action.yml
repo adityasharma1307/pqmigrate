@@ -87,7 +87,7 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        cd "$RUNNER_TEMP"
+        cd "$RUNNER_TEMP" || exit
         venv="$RUNNER_TEMP/pqmigrate-venv"
         python -I -m venv "$venv"
         py="$venv/bin/python"
@@ -108,7 +108,7 @@ runs:
         WORKSPACE: ${{ github.workspace }}
       run: |
         # Run outside the checkout so a hostile repository cannot shadow imports.
-        cd "$RUNNER_TEMP"
+        cd "$RUNNER_TEMP" || exit
         case "$SCAN_PATH" in
           /* | [A-Za-z]:[\\/]*) ;;
           *) SCAN_PATH="${WORKSPACE%/}/$SCAN_PATH" ;;
