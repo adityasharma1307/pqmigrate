@@ -39,11 +39,45 @@ outputs:
     description: 0 when fail-on did not trip, 1 when it did (see fail-reason).
     value: ${{ steps.scan.outputs.exit-code }}
   fail-reason:
-    description: When exit-code is 1, either "findings" (a finding met fail-on) or "skipped-files" (no finding did, but some files could not be scanned). Empty otherwise.
+    description: >-
+      When exit-code is 1, "findings" (a finding met fail-on) or "skipped-files"
+      (no finding did, but some files could not be scanned). "error" when the
+      scan itself failed. Empty otherwise.
     value: ${{ steps.scan.outputs.fail-reason }}
 runs:
   using: composite
   steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        PATH_INPUT: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        ALLOW_SKIPS: ${{ inputs.allow-skips }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+        UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        CATEGORY: ${{ inputs.category }}
+        PYTHON_VERSION: ${{ inputs.python-version }}
+      run: |
+        # input-check:begin
+        # Reject CR, LF or NUL in every input before any later step uses it.
+        check_input() {
+          name="$1"
+          value="$2"
+          case "$value" in
+            *$'\n'* | *$'\r'*)
+              echo "::error::The $name input must not contain a carriage return, line feed or NUL."
+              exit 1
+              ;;
+          esac
+        }
+        check_input "path" "$PATH_INPUT"
+        check_input "fail-on" "$FAIL_ON"
+        check_input "allow-skips" "$ALLOW_SKIPS"
+        check_input "sarif-file" "$SARIF_FILE"
+        check_input "upload-sarif" "$UPLOAD_SARIF"
+        check_input "category" "$CATEGORY"
+        check_input "python-version" "$PYTHON_VERSION"
+        # input-check:end
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
@@ -109,17 +143,19 @@ runs:
         "$PQMIGRATE" "${args[@]}"
         code=$?
         set -e
-        # Exit 1 is either a finding at the threshold or an unscanned file. Tell
-        # them apart with a second scan that ignores skipped files: it exits 1
-        # only when a finding met the threshold.
+        # Decide the fail reason from this run only: its exit status and the
+        # SARIF written alongside (coverage_gaps_total, not_shown_by_severity,
+        # and finding levels). The CLI writes one format per run.
+        # fail-reason:begin
+        py="${PQMIGRATE%/*}/python"
+        [ -x "$py" ] || py="${PQMIGRATE%/*}/python.exe"
         reason=""
-        if [ "$code" -eq 1 ]; then
-          set +e
-          "$PQMIGRATE" scan "$SCAN_PATH" --format json --fail-on "$FAIL_ON" --allow-skips > /dev/null 2>&1
-          check=$?
-          set -e
-          if [ "$check" -eq 1 ]; then reason="findings"; else reason="skipped-files"; fi
-        fi
+        set +e
+        reason=$(SCAN_CODE="$code" "$py" -I "$GITHUB_ACTION_PATH/action_fail_reason.py")
+        script_ok=$?
+        set -e
+        if [ "$script_ok" -ne 0 ]; then reason="error"; fi
+        # fail-reason:end
         echo "fail-reason=$reason" >> "$GITHUB_OUTPUT"
         if [ -s "$SARIF_FILE" ]; then
           echo "sarif-file=$SARIF_FILE" >> "$GITHUB_OUTPUT"

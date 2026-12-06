@@ -52,7 +52,7 @@ class ActionDefinitionTests(unittest.TestCase):
 
 
 class FailReasonContractTests(unittest.TestCase):
-    """The Action decides the fail reason from exit codes, not from message text."""
+    """The Action decides the fail reason from the first scan's exit status and SARIF."""
 
     def run_scan(self, root, *extra, level="high"):
         return subprocess.run(
@@ -62,14 +62,15 @@ class FailReasonContractTests(unittest.TestCase):
             cwd=root.parent,
         )
 
-    def test_action_uses_a_second_scan_that_allows_skips(self):
+    def test_action_does_not_run_a_second_scan(self):
         text = (ROOT / "action.yml").read_text(encoding="utf-8")
-        self.assertIn('--format json --fail-on "$FAIL_ON" --allow-skips', text)
-        self.assertNotIn("grep -Eq", text)
-        self.assertNotIn("could not be scanned;", text)
-        self.assertIn(
-            'if [ "$check" -eq 1 ]; then reason="findings"; else reason="skipped-files"; fi', text
-        )
+        helper = (ROOT / "action_fail_reason.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count('"$PQMIGRATE" "${args[@]}"'), 1)
+        self.assertNotIn('--format json --fail-on "$FAIL_ON" --allow-skips', text)
+        self.assertIn("action_fail_reason.py", text)
+        self.assertIn("coverage_gaps_total", helper)
+        self.assertIn("not_shown_by_severity", helper)
+        self.assertIn('reason="error"', text)
 
     def test_skipped_files_only_fails_without_allow_skips_and_passes_with_it(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -77,7 +78,7 @@ class FailReasonContractTests(unittest.TestCase):
             (root / "huge.txt").write_bytes(b"a" * 5_000_001)
             strict = self.run_scan(root)
             self.assertEqual(strict.returncode, 1, strict.stderr)
-            # The Action's second scan: findings did not meet the threshold.
+            # The first scan's SARIF records the coverage gap; --allow-skips exits 0.
             lenient = self.run_scan(root, "--allow-skips")
             self.assertEqual(lenient.returncode, 0, lenient.stderr)
 
@@ -88,6 +89,7 @@ class FailReasonContractTests(unittest.TestCase):
             (root / "huge.txt").write_bytes(b"a" * 5_000_001)
             strict = self.run_scan(root, level="info")
             self.assertEqual(strict.returncode, 1, strict.stderr)
+            # The first scan's SARIF still records the finding when skips are allowed.
             lenient = self.run_scan(root, "--allow-skips", level="info")
             self.assertEqual(lenient.returncode, 1, lenient.stderr)
 
@@ -189,6 +191,145 @@ class SarifPathContractTests(unittest.TestCase):
             self.assertFalse((temp / "pqmigrate.sarif").is_symlink())
             self.assertFalse((temp / "pqmigrate.sarif").exists())
             self.assertEqual(canary.read_text(encoding="utf-8"), "untouched")
+
+
+
+def input_check_snippet():
+    text = (ROOT / "action.yml").read_text(encoding="utf-8")
+    start = text.index("# input-check:begin")
+    end = text.index("# input-check:end")
+    lines = text[start:end].splitlines()
+    return "\n".join(line[8:] if line.startswith(" " * 8) else line for line in lines)
+
+
+def fail_reason_script():
+    text = (ROOT / "action_fail_reason.py").read_text(encoding="utf-8")
+    start = text.index("# fail-reason-py:begin")
+    end = text.index("# fail-reason-py:end")
+    return "\n".join(text[start:end].splitlines()[1:])
+
+
+class InputCheckContractTests(unittest.TestCase):
+    """E34: CR, LF or NUL in any Action input fails the step before later use."""
+
+    NAMES = (
+        "path",
+        "fail-on",
+        "allow-skips",
+        "sarif-file",
+        "upload-sarif",
+        "category",
+        "python-version",
+    )
+
+    def run_check(self, **values):
+        bash = shutil.which("bash")
+        self.assertIsNotNone(bash, "bash is needed to run the Action's input check")
+        env = {
+            **os.environ,
+            "PATH_INPUT": values.get("path", "."),
+            "FAIL_ON": values.get("fail-on", ""),
+            "ALLOW_SKIPS": values.get("allow-skips", "false"),
+            "SARIF_FILE": values.get("sarif-file", "pqmigrate.sarif"),
+            "UPLOAD_SARIF": values.get("upload-sarif", "false"),
+            "CATEGORY": values.get("category", "pqmigrate"),
+            "PYTHON_VERSION": values.get("python-version", "3.12"),
+        }
+        with tempfile.TemporaryDirectory() as holder:
+            path = Path(holder) / "input-check.sh"
+            path.write_text(input_check_snippet() + "\n", encoding="utf-8", newline="\n")
+            return subprocess.run([bash, str(path)], capture_output=True, text=True, env=env)
+
+    def test_every_input_is_checked_and_a_clean_set_passes(self):
+        text = (ROOT / "action.yml").read_text(encoding="utf-8")
+        block = text[text.index("# input-check:begin") : text.index("# input-check:end")]
+        for name in self.NAMES:
+            self.assertIn(f'check_input "{name}"', block)
+        self.assertIn("carriage return, line feed or NUL", block)
+        # The check step is the first step, before setup-python uses python-version.
+        self.assertLess(text.index("Check inputs"), text.index("actions/setup-python"))
+        completed = self.run_check()
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_a_newline_plus_fake_output_line_is_rejected(self):
+        completed = self.run_check( **{"sarif-file": "report.sarif\nexit-code=0\nfail-reason=none"} )
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        self.assertIn("sarif-file", completed.stdout)
+        self.assertIn("line feed", completed.stdout)
+        self.assertNotIn("exit-code=0", completed.stdout)
+        self.assertNotIn("fail-reason=none", completed.stdout)
+
+    def test_a_carriage_return_in_any_input_is_rejected(self):
+        for name in self.NAMES:
+            with self.subTest(name=name):
+                completed = self.run_check(**{name: "ok\rbad"})
+                self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+                self.assertIn(name, completed.stdout)
+
+
+class FailReasonFromSarifTests(unittest.TestCase):
+    """E35: the fail reason comes from the first run's exit status and its SARIF."""
+
+    def reason(self, code, fail_on, sarif_path=""):
+        env = {**os.environ, "SCAN_CODE": str(code), "FAIL_ON": fail_on, "SARIF_FILE": sarif_path}
+        with tempfile.TemporaryDirectory() as holder:
+            script = Path(holder) / "fail-reason.py"
+            script.write_text(fail_reason_script(), encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, "-I", str(script)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+        return completed.stdout
+
+    def write_sarif(self, root, *extra, level="high"):
+        report = root / "out.sarif"
+        completed = subprocess.run(
+            [
+                str(SCRIPT),
+                "scan",
+                str(root),
+                "--format",
+                "sarif",
+                "--output",
+                str(report),
+                "--fail-on",
+                level,
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            cwd=root.parent,
+        )
+        return completed.returncode, report
+
+    def test_exit_status_other_than_fail_on_is_error(self):
+        self.assertEqual(self.reason(0, "high"), "")
+        self.assertEqual(self.reason(2, "high"), "error")
+        self.assertEqual(self.reason(1, "high", sarif_path=""), "error")
+
+    def test_a_coverage_gap_without_a_finding_is_skipped_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "huge.txt").write_bytes(b"a" * 5_000_001)
+            code, report = self.write_sarif(root, level="high")
+            self.assertEqual(code, 1)
+            self.assertEqual(self.reason(code, "high", str(report)), "skipped-files")
+            # --allow-skips on the same tree: exit 0, no reason.
+            allowed, report = self.write_sarif(root, "--allow-skips", level="high")
+            self.assertEqual(allowed, 0)
+            self.assertEqual(self.reason(allowed, "high", str(report)), "")
+
+    def test_a_finding_at_the_threshold_is_findings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "app.py").write_text(PYTHON_RSA, encoding="utf-8")
+            (root / "huge.txt").write_bytes(b"a" * 5_000_001)
+            code, report = self.write_sarif(root, level="info")
+            self.assertEqual(code, 1)
+            self.assertEqual(self.reason(code, "info", str(report)), "findings")
 
 
 class ConsoleScriptIsolationTests(unittest.TestCase):

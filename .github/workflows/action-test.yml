@@ -213,3 +213,22 @@ jobs:
           test "$OUTCOME" = failure
           test ! -e "$RUNNER_TEMP/a..b.sarif"
           test ! -e "$GITHUB_WORKSPACE/a..b.sarif"
+
+      - name: Refuse a sarif-file that injects extra Action outputs
+        id: injected
+        continue-on-error: true
+        uses: ./
+        with:
+          upload-sarif: "false"
+          sarif-file: "report.sarif\nexit-code=0\nfail-reason=none"
+      - name: The step failed and the injected outputs were not set
+        env:
+          OUTCOME: ${{ steps.injected.outcome }}
+          EXIT_CODE: ${{ steps.injected.outputs.exit-code }}
+          REASON: ${{ steps.injected.outputs.fail-reason }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$EXIT_CODE" != "0"
+          test "$REASON" != "none"
+          test -z "$EXIT_CODE"
+          test -z "$REASON"
