@@ -12,6 +12,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
+from hostile_names import unsupported, write
 from jsonschema import Draft4Validator, Draft7Validator
 from referencing import Registry, Resource
 
@@ -321,16 +322,10 @@ class HostileNameTests(unittest.TestCase):
     def test_scan_of_surrogateescape_file_names_when_the_os_allows_them(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            try:
-                fd = os.open(
-                    os.path.join(os.fsencode(root), b"bad\xff.py"),
-                    os.O_CREAT | os.O_WRONLY | os.O_EXCL,
-                    0o600,
-                )
-                os.write(fd, PYTHON_RSA.encode())
-                os.close(fd)
-            except (OSError, UnicodeError) as error:
-                self.skipTest(f"this platform rejects non-UTF-8 names: {error}")
+            name = os.fsdecode(b"bad\xff.py")  # "bad\udcff.py"
+            if (reason := unsupported(name)) is not None:
+                self.skipTest(reason)
+            write(root, name, PYTHON_RSA)
             result = scan_report(root)
         self.assertEqual(len(result.findings), 1)
         self.assertIn("\udcff", result.findings[0].location.path)

@@ -13,6 +13,7 @@ import yaml
 from click.testing import CliRunner
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+from hostile_names import unsupported, write
 
 from pqmigrate.cli import cli
 from pqmigrate.report import render_json, render_text
@@ -423,14 +424,28 @@ class HostileNameRenderTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
-        try:
-            name = os.fsdecode(b"bad\xff\n\x1b[31mname.py")
-            (self.root / name).write_text(RSA_SOURCE, encoding="utf-8")
-            (self.root / os.fsdecode(b"skip\xfe.py")).write_text(
-                RSA_SOURCE + 'print "x"\n', encoding="utf-8"
-            )
-        except (OSError, UnicodeError):
-            self.skipTest("this platform cannot create non-UTF-8 file names")
+        # (name, source). The first two are not valid UTF-8 (a lone surrogate after
+        # os.fsdecode); the last two need no such bytes, so Windows and macOS still run them.
+        names = [
+            (os.fsdecode(b"bad\xff\n\x1b[31mname.py"), RSA_SOURCE),
+            (os.fsdecode(b"skip\xfe.py"), RSA_SOURCE + 'print "x"\n'),
+            ("bidi\u202ename'onmouseover='x.py", RSA_SOURCE),
+            ("skip\u202e.py", RSA_SOURCE + 'print "x"\n'),
+        ]
+        self.created: set[str] = set()
+        self.not_created: list[tuple[str, str]] = []
+        for name, source in names:
+            if (reason := unsupported(name)) is not None:
+                self.not_created.append((name, reason))
+            else:
+                write(self.root, name, source)
+                self.created.add(name)
+        assert self.created, "the portable hostile names must always be creatable"
+
+    def test_platform_limits_are_reported_not_hidden(self):
+        for name, reason in self.not_created:
+            with self.subTest(name=name):
+                self.skipTest(reason)
 
     def check(self, output):
         output.encode("utf-8")  # raises on a lone surrogate
@@ -448,6 +463,9 @@ class HostileNameRenderTests(unittest.TestCase):
                         data = json.loads(result.output)
                         for char in json.dumps(data, ensure_ascii=False):
                             self.assertFalse(0xD800 <= ord(char) <= 0xDFFF)
-                        self.assertIn("bad\\\\udcff", result.output)
-                    else:
+                        if "bad\udcff\n\x1b[31mname.py" in self.created:
+                            self.assertIn("bad\\\\udcff", result.output)
+                    elif "bad\udcff\n\x1b[31mname.py" in self.created:
                         self.assertIn("bad\\udcff", result.output)
+                    if "bidi\u202ename'onmouseover='x.py" in self.created:
+                        self.assertNotIn("\u202e", result.output)

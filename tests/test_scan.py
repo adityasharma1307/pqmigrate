@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from hostile_names import unsupported, write
 from test_corpus import assets
 
 from pqmigrate.report import render_json, render_text
@@ -180,17 +181,28 @@ class ScanTests(unittest.TestCase):
             self.assertNotIn(secret, text)
             self.assertNotIn(secret, encoded)
 
-    @unittest.skipIf(os.name == "nt", "Windows does not support control characters in names")
     def test_control_sequences_are_not_emitted(self):
-        names = {"unsafe\x1b[31m\n.py", r"unsafe\x1b[31m\n.py"}
-        for name in names:
-            self.write(name, PYTHON_RSA)
+        # The last name needs no control character, so Windows and macOS still run it.
+        candidates = {
+            "unsafe\x1b[31m\n.py",
+            r"unsafe\x1b[31m\n.py",
+            "unsafe\u202e'onmouseover=x;$(id)&.py",
+        }
+        names = set()
+        for name in sorted(candidates):
+            with self.subTest(name=name):
+                if (reason := unsupported(name)) is not None:
+                    self.skipTest(reason)
+                write(self.root, name, PYTHON_RSA)
+                names.add(name)
+        self.assertTrue(names, "at least one hostile name must be creatable everywhere")
         report = scan_report(self.root)
         findings = report.findings
         output = render_text(report)
         self.assertNotIn("\x1b", output)
         self.assertEqual({item.location.path for item in findings}, names)
-        self.assertEqual(len({item.id for item in findings}), 2)
+        self.assertEqual(len({item.id for item in findings}), len(names))
+        self.assertNotIn("\u202e", output)
         for name in names:
             self.assertIn(json.dumps(name), output)
 

@@ -1,9 +1,13 @@
 """Regression tests for the last edge-review items (E16 lexer gaps, hostile names)."""
 
+import os
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import hostile_names
 
 from pqmigrate.scan import scan_report
 
@@ -126,6 +130,50 @@ class CLexerTests(TemporaryRoot):
         ):
             self.found(name, text)
         self.assertLess(time.perf_counter() - started, 3.0)
+
+
+class HostileNameRulesTests(unittest.TestCase):
+    """The platform rules behind the hostile-name tests, checked on any platform by
+    pretending to be Windows or macOS. The tests that write such names skip a name only with
+    the reason given here."""
+
+    CONTROL = "unsafe\x1b[31m\n.py"
+    BACKSLASH = r"unsafe\x1b[31m\n.py"
+    PORTABLE = "unsafe\u202e'onmouseover=x;$(id)&.py"
+    SURROGATE = os.fsdecode(b"bad\xff.py")
+
+    def reason(self, name, *, system):
+        os_name = "nt" if system == "windows" else "posix"
+        platform = "darwin" if system == "macos" else "linux"
+        with (
+            mock.patch.object(hostile_names.os, "name", os_name),
+            mock.patch.object(hostile_names.sys, "platform", platform),
+        ):
+            return hostile_names.unsupported(name)
+
+    def test_windows(self):
+        self.assertIn("NTFS forbids '\\x1b'", self.reason(self.CONTROL, system="windows"))
+        self.assertIn("NTFS forbids '\\\\'", self.reason(self.BACKSLASH, system="windows"))
+        self.assertIn("UTF-16", self.reason(self.SURROGATE, system="windows"))
+        self.assertIn("NTFS forbids '\"'", self.reason('a".py', system="windows"))
+        self.assertIn("trailing dots", self.reason("a.py.", system="windows"))
+        self.assertIsNone(self.reason(self.PORTABLE, system="windows"))
+
+    def test_macos(self):
+        for name in (self.CONTROL, self.BACKSLASH, self.PORTABLE):
+            self.assertIsNone(self.reason(name, system="macos"), name)
+        self.assertIn("valid UTF-8", self.reason(self.SURROGATE, system="macos"))
+        self.assertIn("255", self.reason("a" * 256, system="macos"))
+
+    def test_linux_holds_every_name(self):
+        for name in (self.CONTROL, self.BACKSLASH, self.PORTABLE, self.SURROGATE):
+            self.assertIsNone(self.reason(name, system="linux"), name)
+
+    def test_the_portable_name_is_written_here(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertIsNotNone(hostile_names.write(root, self.PORTABLE, b"x"))
+            self.assertEqual((root / self.PORTABLE).read_bytes(), b"x")
 
 
 if __name__ == "__main__":
