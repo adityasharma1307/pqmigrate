@@ -14,6 +14,14 @@ _QUOTED = {
     '"""': re.compile(r'"""|\\'),
 }
 _NEWLINE = re.compile(r"[\r\n]")
+# C and C++: a backslash-newline splices lines (even inside a name or a `//` comment), and
+# `R"delim( ... )delim"` is a raw string whose content is not code. `??=` and `%:` are the
+# trigraph and digraph spellings of `#`.
+_C_PLAIN = re.compile(
+    r"(?P<skip>(?:\s|\\\r?\n)+)|(?P<name>[$\w](?:[$\w]|\\\r?\n)*)|(?P<symbol>=>|:=|==|!=|.)", re.S
+)
+_C_SPLICE = re.compile(r"\\\r?\n")
+_C_RAW = re.compile(r'(?:u8|u|U|L)?R"([^()\\\s"]{0,16})\(')
 _REGEX_SPECIAL = re.compile(r"[/\\\[\]\r\n]")
 _REGEX_FLAGS = re.compile(r"[a-zA-Z]*")
 # Rust: raw strings (r"..", r#".."#, br".."), strings that may span lines, char literals,
@@ -61,6 +69,16 @@ def _quoted_end(source: str, position: int, quote: str, javascript: bool) -> int
     return len(source)
 
 
+def _line_comment_end(source: str, position: int, spliced: bool) -> int:
+    """End of a `//` comment. In C and C++ a backslash before the newline continues it."""
+    while newline := _NEWLINE.search(source, position):
+        start = newline.start()
+        if not spliced or source[start - 1 : start] != "\\":
+            return start
+        position = newline.end() + (1 if source.startswith("\r\n", start) else 0)
+    return len(source)
+
+
 def _nested_comment_end(source: str, position: int) -> int:
     """End of a Rust block comment, which nests: `/* a /* b */ c */` is one comment."""
     depth = 0
@@ -99,10 +117,26 @@ def tokenize(source: str, language: str) -> list[Token]:
     position = 0
     end = len(source)
     rust = language == "rust"
+    c_like = language == "c"
+    plain = _C_PLAIN if c_like else _PLAIN
     while position < end:
         char = source[position]
         raw = _RUST_RAW.match(source, position) if rust and char in "br" else None
-        if raw is not None:
+        c_raw = _C_RAW.match(source, position) if c_like and char in "RuUL" else None
+        hash_spelling = (
+            3
+            if c_like and char == "?" and source.startswith("??=", position)
+            else 2
+            if c_like and char == "%" and source.startswith("%:", position)
+            else 0
+        )
+        if c_raw is not None:
+            terminator = ")" + c_raw.group(1) + '"'
+            close = source.find(terminator, c_raw.end())
+            stop, kind = (close + len(terminator) if close >= 0 else end), "string"
+        elif hash_spelling:
+            stop, kind = position + hash_spelling, "symbol"
+        elif raw is not None:
             close = source.find('"' + raw.group(1), raw.end())
             stop = close + 1 + len(raw.group(1)) if close >= 0 else end
             kind = "string"
@@ -128,8 +162,7 @@ def tokenize(source: str, language: str) -> list[Token]:
             close = source.find("`", position + 1)
             stop, kind = (close + 1 if close >= 0 else end), "raw"
         elif char == "/" and source.startswith("//", position):
-            newline = _NEWLINE.search(source, position + 2)
-            stop, kind = (newline.start() if newline else end), "skip"
+            stop, kind = _line_comment_end(source, position + 2, c_like), "skip"
         elif char == "/" and rust and source.startswith("/*", position):
             stop, kind = _nested_comment_end(source, position), "skip"
         elif char == "/" and source.startswith("/*", position):
@@ -138,13 +171,17 @@ def tokenize(source: str, language: str) -> list[Token]:
         elif char == "/" and javascript and (tokens[-1].text if tokens else "") in _REGEX_AFTER:
             stop, kind = _regex_end(source, position + 1), "opaque"
         else:
-            match = _PLAIN.match(source, position)
+            match = plain.match(source, position)
             assert match is not None
             stop, kind = match.end(), match.lastgroup or ""
         if kind != "skip":
             if len(tokens) == MAX_TOKENS:
                 raise SourceSkipped("token_limit")
             text = source[position:stop] if kind != "opaque" else ""
+            if hash_spelling:
+                text = "#"
+            elif c_like and kind == "name" and "\\" in text:
+                text = _C_SPLICE.sub("", text)
             tokens.append(Token(text, kind, line, position))
         line += source.count("\n", position, stop)
         position = stop

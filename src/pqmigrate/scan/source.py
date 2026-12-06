@@ -69,16 +69,35 @@ class FindingBudget:
         return False
 
 
+def _header_name(tokens: list[Token], index: int) -> str | None:
+    """The header named by the tokens at INDEX: `"x.h"` or `<x.h>`."""
+    if index >= len(tokens):
+        return None
+    header = tokens[index]
+    if (name := header.literal) is not None:
+        return name
+    if header.text == "<":
+        return "".join(part.text for part in tokens[index + 1 : index + 17]).partition(">")[0]
+    return None
+
+
 def _crypto_header(tokens: list[Token]) -> bool:
+    """Whether the file includes a crypto library header, directly or through a macro
+    (`#define H <openssl/rsa.h>` then `#include H`)."""
+    macros: dict[str, str] = {}
     for i, token in enumerate(tokens[:-2]):
-        if token.text != "#" or tokens[i + 1].text != "include":
+        if token.text != "#":
             continue
-        header = tokens[i + 2]
-        name = header.literal
-        if name is None and header.text == "<":
-            name = "".join(part.text for part in tokens[i + 3 : i + 19]).partition(">")[0]
-        if name and name.startswith(_C_HEADERS):
-            return True
+        directive = tokens[i + 1].text
+        if directive == "define" and tokens[i + 2].kind == "name":
+            if (defined := _header_name(tokens, i + 3)) is not None:
+                macros[tokens[i + 2].text] = defined
+        elif directive == "include":
+            name = _header_name(tokens, i + 2)
+            if name is None and tokens[i + 2].kind == "name":
+                name = macros.get(tokens[i + 2].text)
+            if name and name.startswith(_C_HEADERS):
+                return True
     return False
 
 
@@ -366,7 +385,9 @@ def detect_source(
         ):
             raise SourceSkipped("python_complexity")
     if not hints[language].search(data) and (language != "python" or data.isascii()):
-        return
+        # A C name can be split by a backslash-newline, so the hint is not found in the bytes.
+        if language != "c" or (b"\\\n" not in data and b"\\\r" not in data):
+            return
     try:
         encoding = "utf-8-sig"
         if language == "python":

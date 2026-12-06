@@ -69,5 +69,64 @@ class RustLexerTests(TemporaryRoot):
         self.assertEqual(self.found("b.rs", text), [("source.rsa.key", 2)])
 
 
+class CLexerTests(TemporaryRoot):
+    """E16: C and C++ spellings of an include, line splices and raw strings."""
+
+    CALL = "void f(void){ RSA_generate_key_ex(r, 2048, e, NULL); }\n"
+    RSA = [("source.rsa.key", 2)]
+
+    def test_plain_include_is_the_control(self):
+        self.assertEqual(self.found("a.c", "#include <openssl/rsa.h>\n" + self.CALL), self.RSA)
+
+    def test_trigraph_and_digraph_include(self):
+        self.assertEqual(self.found("a.c", "??=include <openssl/rsa.h>\n" + self.CALL), self.RSA)
+        self.assertEqual(self.found("b.c", "%:include <openssl/rsa.h>\n" + self.CALL), self.RSA)
+
+    def test_include_through_a_macro(self):
+        text = "#define H <openssl/rsa.h>\n#include H\n"
+        self.assertEqual(self.found("a.c", text + self.CALL), [("source.rsa.key", 3)])
+        text = '#define H "openssl/rsa.h"\n#include H\n'
+        self.assertEqual(self.found("b.c", text + self.CALL), [("source.rsa.key", 3)])
+
+    def test_a_macro_for_another_header_is_not_a_crypto_include(self):
+        text = "#define H <stdio.h>\n#include H\n"
+        self.assertEqual(self.found("a.c", text + self.CALL), [])
+        self.assertEqual(self.found("b.c", "#include H\n" + self.CALL), [])
+
+    def test_include_split_by_a_line_continuation(self):
+        text = "#inc\\\nlude <openssl/rsa.h>\n" + self.CALL
+        self.assertEqual(self.found("a.c", text), [("source.rsa.key", 3)])
+        text = "#include <openssl/\\\nrsa.h>\n" + self.CALL
+        self.assertEqual(self.found("b.c", text), [("source.rsa.key", 3)])
+        text = "#include <openssl/rsa.h>\r\nvoid f(void){ RSA_gener\\\r\nate_key_ex(r, 2048, e, NULL); }\r\n"
+        self.assertEqual(self.found("c.c", text), self.RSA)
+
+    def test_a_continued_line_comment_hides_the_next_line(self):
+        text = "#include <openssl/rsa.h>\n// note \\\nRSA_generate_key_ex(r, 2048, e, NULL);\n"
+        self.assertEqual(self.found("a.c", text), [])
+        text = "#include <openssl/rsa.h>\n// note\nRSA_generate_key_ex(r, 2048, e, NULL);\n"
+        self.assertEqual(self.found("b.c", text), [("source.rsa.key", 3)])
+
+    def test_a_raw_string_is_not_code(self):
+        text = '#include <openssl/rsa.h>\nconst char *d = R"(\nRSA_generate_key_ex(r, 2048, e, NULL);\n)";\n'
+        self.assertEqual(self.found("a.cpp", text), [])
+        text = '#include <openssl/rsa.h>\nconst char *d = u8R"x(\n)" RSA_generate_key_ex(r, 2048, e, NULL);\n)x";\n'
+        self.assertEqual(self.found("b.cpp", text), [])
+
+    def test_code_after_a_raw_string_is_found_with_its_line(self):
+        text = '#include <openssl/rsa.h>\nconst char *d = R"(\nx\n)";\n' + self.CALL
+        self.assertEqual(self.found("a.cpp", text), [("source.rsa.key", 5)])
+
+    def test_hostile_splices_and_raw_strings_are_linear(self):
+        started = time.perf_counter()
+        for name, text in (
+            ("a.c", "#include <openssl/rsa.h>\n" + "\\\n" * 300_000 + "x"),
+            ("b.c", "#include <openssl/rsa.h>\n// " + "x\\\n" * 200_000),
+            ("c.cpp", "#include <openssl/rsa.h>\n" + 'R"abc(' * 100_000),
+        ):
+            self.found(name, text)
+        self.assertLess(time.perf_counter() - started, 3.0)
+
+
 if __name__ == "__main__":
     unittest.main()
