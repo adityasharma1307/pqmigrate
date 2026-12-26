@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `pqmigrate audit-network` audits listed TLS and SSH endpoints. It is opt-in.
+  `pqmigrate scan` stays offline. Findings use the same report formats and can be
+  merged with a repository scan through `--ingest` or `plan` on a CBOM.
+
 ## 0.1.0 (6 Dec 2026)
 
 First release, on PyPI as pqmigrate.

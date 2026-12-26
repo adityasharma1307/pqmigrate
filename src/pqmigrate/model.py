@@ -9,7 +9,15 @@ Severity = Literal["high", "medium", "low", "info"]
 QuantumStatus = Literal["broken_by_shor", "weakened_by_grover", "pq_safe", "hybrid", "unknown"]
 Confidence = Literal["high", "medium", "low"]
 EvidenceKind = Literal[
-    "source", "pem_key", "der_key", "openssh_key", "x509_certificate", "cbom", "signature_file"
+    "source",
+    "pem_key",
+    "der_key",
+    "openssh_key",
+    "x509_certificate",
+    "cbom",
+    "signature_file",
+    "tls_handshake",
+    "ssh_kexinit",
 ]
 PathKind = Literal["product", "test", "fixture"]
 

@@ -72,6 +72,8 @@ class ScanResult:
     findings_not_shown: int = 0
     # Severity counts of every finding not listed (scan and ingest caps), for --fail-on.
     not_shown_severities: dict[str, int] = field(default_factory=dict)
+    # "file" for the offline scanner; "endpoint" for the opt-in network auditor.
+    item_noun: str = "file"
 
     @property
     def not_shown_total(self) -> int:

@@ -29,6 +29,14 @@ _REASONS = {
     "symlink": "symlink or reparse point",
     "token_limit": "over the source token limit",
     "unreadable": "unreadable",
+    "dns_error": "DNS lookup failed",
+    "connect_error": "connection failed",
+    "timeout": "timed out",
+    "tls_error": "TLS handshake failed",
+    "ssh_error": "SSH handshake failed",
+    "protocol_error": "unexpected protocol data",
+    "read_limit": "response over the byte cap",
+    "invalid_target": "invalid target",
 }
 
 
@@ -220,8 +228,10 @@ def coverage_gap_lines(gaps: Sequence[tuple[str, str]]) -> list[str]:
 
 
 def render_text(result: ScanResult, *, verbose: bool = False) -> str:
-    unit = "file" if result.scanned_files == 1 else "files"
-    summary = f"Scanned {result.scanned_files} {unit}, skipped {result.skipped}"
+    noun = result.item_noun
+    unit = noun if result.scanned_files == 1 else f"{noun}s"
+    verb = "Audited" if noun == "endpoint" else "Scanned"
+    summary = f"{verb} {result.scanned_files} {unit}, skipped {result.skipped}"
     if result.skipped:
         summary += ": " + ", ".join(
             f"{count} {reason_text(reason)}" for reason, count in result.skip_reasons.items()
@@ -240,7 +250,8 @@ def render_text(result: ScanResult, *, verbose: bool = False) -> str:
     lines.extend(coverage_gap_lines(result.coverage_gaps))
     product = [item for item in result.findings if item.path_kind == "product"]
     checks = [item for item in result.findings if item.path_kind != "product"]
-    for title, group in (("Product code", product), ("Tests and fixtures", checks)):
+    product_title = "Endpoints" if result.item_noun == "endpoint" else "Product code"
+    for title, group in ((product_title, product), ("Tests and fixtures", checks)):
         if group:
             lines.extend(("", title + ":"))
             lines.extend(_group_lines(group, verbose))

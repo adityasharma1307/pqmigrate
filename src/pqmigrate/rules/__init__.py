@@ -122,7 +122,14 @@ class RuleTable:
 
 # Bundled YAML files that hold data other than detection rules.
 DATA_FILES = frozenset(
-    {"sources.yaml", "profiles.yaml", "plan.yaml", "ingest.yaml", "artefacts.yaml"}
+    {
+        "sources.yaml",
+        "profiles.yaml",
+        "plan.yaml",
+        "ingest.yaml",
+        "artefacts.yaml",
+        "network.yaml",
+    }
 )
 
 

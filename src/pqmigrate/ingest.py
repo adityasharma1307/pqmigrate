@@ -276,6 +276,10 @@ def _rule_index() -> tuple[dict[str, Rule], frozenset[str]]:
     index.update((item.rule.id, item.rule) for item in rules.config)
     artefacts = _tables().rules
     index.update((rule.id, rule) for rule in artefacts.values())
+    # Loaded here so `scan` without --ingest never imports the network package.
+    from pqmigrate.network.rules import load_network_rules
+
+    index.update(load_network_rules())
     return index, frozenset(rule.id for rule in artefacts.values())
 
 

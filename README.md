@@ -42,6 +42,7 @@ two files over 5 MB. Add `--allow-skips` to accept that.
 ```sh
 pqmigrate scan .                  # list findings
 pqmigrate plan .                  # the same findings grouped by lane, with a fix for each
+pqmigrate audit-network host:443  # opt-in live TLS/SSH audit of listed endpoints
 pqmigrate sign release.tar.gz     # hybrid Ed25519 + ML-DSA signature, made by qknot
 pqmigrate verify release.tar.gz   # check that signature
 ```
@@ -73,6 +74,36 @@ inside", JSON and SARIF as `coverage_notes`, CBOM as properties). `--output`
 refuses to write through a symbolic link or into a directory reached through one.
 SHA-2 digests are listed at `info`, marked no action needed. The
 text output shows one line per file for them, and `--verbose` shows every use.
+
+## Network audit
+
+`pqmigrate scan` never opens a network connection. Live checks are a separate
+opt-in command. It connects only to the hosts and ports you list. It does not
+expand CIDR ranges, walk subnets, or try ports you did not name. It does not
+authenticate, and it does not send application data.
+
+```sh
+pqmigrate audit-network example.com:443
+pqmigrate audit-network tls://example.com:443 ssh://example.com:22
+pqmigrate audit-network --targets-file hosts.txt --format json
+pqmigrate audit-network example.com --format cbom -o net.cdx.json
+pqmigrate scan . --ingest net.cdx.json
+pqmigrate plan net.cdx.json
+```
+
+`--targets-file` takes one target per line and ignores blank lines and `#`
+comments. A target is `host`, `host:port`, `tls://host:port`, `https://host:port`
+or `ssh://host:port`. Bare hosts use TLS on port 443, or SSH on port 22 with
+`--protocol ssh`. `--timeout`, `--concurrency`, `--format`, `--output` and
+`--fail-on` work as they do for `scan`.
+
+TLS audits read the negotiated version, cipher suite and named group from a
+ClientHello/ServerHello probe, including hybrid groups such as `X25519MLKEM768`.
+They also read the public certificate chain: key algorithm, size, signature
+algorithm and expiry. Subjects and key material are not written to the report.
+SSH audits read the banner and `SSH_MSG_KEXINIT` and stop. Classical key exchange
+is Lane 2 (harvest now, decrypt later). Classical certificates and SSH host keys
+are Lane 1 (forge later).
 
 ## What it reads
 
@@ -189,10 +220,15 @@ the code is safe.
 Known gaps:
 
 - No lockfile scanning.
-- No rules for SHA-1, TLS protocol versions or weak symmetric ciphers. A server
-  with no explicit algorithm setting gets no finding, because pqmigrate does not
-  know your OpenSSL or OpenSSH defaults. Config matching is line by line and does
-  not follow `Include`.
+- The offline scan has no rules for SHA-1, TLS protocol versions or weak symmetric
+  ciphers. A server with no explicit algorithm setting gets no finding, because
+  pqmigrate does not know your OpenSSL or OpenSSH defaults. Config matching is
+  line by line and does not follow `Include`. Live TLS versions and negotiated
+  groups are reported only by `audit-network`.
+- `audit-network` sees the certificate chain of a TLS 1.3 server only when a
+  second handshake succeeds. If the server offers only groups the local TLS stack
+  cannot finish, the key-exchange finding is still reported and the certificate
+  may be missing. SSH reports advertised algorithms, not the one later negotiated.
 - Go: `ed25519.PrivateKey.Sign` and x509 parsing are not reported.
 - Python: finite-field Diffie-Hellman written as `pow(g, x, p)` is not reported.
 - SSH algorithm names listed in source code (tables of `diffie-hellman-group14-sha256`

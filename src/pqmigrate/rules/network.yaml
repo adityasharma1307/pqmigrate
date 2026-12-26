@@ -1,0 +1,34 @@
+# Rules for the opt-in network auditor. Loaded only by pqmigrate.network, never by scan.
+rules:
+  - {id: network.tls.version.ssl3, algorithm: SSL 3.0, family: kex, profile: tls-legacy}
+  - {id: network.tls.version.1.0, algorithm: TLS 1.0, family: kex, profile: tls-legacy}
+  - {id: network.tls.version.1.1, algorithm: TLS 1.1, family: kex, profile: tls-legacy}
+  - {id: network.tls.version.1.2, algorithm: TLS 1.2, family: kex, profile: tls-legacy}
+  - {id: network.tls.version.1.3, algorithm: TLS 1.3, family: kex, profile: tls13}
+  - {id: network.tls.kex.x25519, algorithm: X25519, family: kex, profile: agreement}
+  - {id: network.tls.kex.x448, algorithm: X448, family: kex, profile: agreement}
+  - {id: network.tls.kex.ecdh, algorithm: ECDH, family: kex, profile: agreement}
+  - {id: network.tls.kex.dh, algorithm: DH, family: kex, profile: agreement}
+  - {id: network.tls.kex.rsa, algorithm: RSA, family: cipher, profile: confidentiality}
+  - {id: network.tls.kex.x25519mlkem768, algorithm: X25519MLKEM768, family: kex, profile: hybrid}
+  - {id: network.tls.kex.secp256r1mlkem768, algorithm: SecP256r1MLKEM768, family: kex, profile: hybrid}
+  - {id: network.tls.kex.secp384r1mlkem1024, algorithm: SecP384r1MLKEM1024, family: kex, profile: hybrid}
+  - {id: network.tls.kex.x25519kyber768, algorithm: X25519Kyber768Draft00, family: kex, profile: tls-draft-hybrid}
+  - {id: network.tls.kex.ml-kem, algorithm: ML-KEM, family: kex, profile: ml-kem}
+  - {id: network.tls.cipher.aes, algorithm: AES, family: cipher, profile: symmetric}
+  - {id: network.tls.cipher.chacha20, algorithm: ChaCha20, family: cipher, profile: symmetric}
+  - {id: network.tls.cipher.3des, algorithm: 3DES, family: cipher, profile: symmetric}
+  - {id: network.ssh.kex.ecdh, algorithm: ECDH, family: kex, profile: agreement}
+  - {id: network.ssh.kex.dh, algorithm: DH, family: kex, profile: agreement}
+  - {id: network.ssh.kex.mlkem768x25519, algorithm: ML-KEM-768 + X25519, family: kex, profile: ssh-hybrid}
+  - {id: network.ssh.kex.sntrup761x25519, algorithm: Streamlined NTRU Prime + X25519, family: kex, profile: ssh-sntrup-hybrid}
+  - {id: network.ssh.hostkey.rsa, algorithm: RSA, family: signature, profile: signature}
+  - {id: network.ssh.hostkey.ecdsa, algorithm: ECDSA, family: signature, profile: signature}
+  - {id: network.ssh.hostkey.ed25519, algorithm: Ed25519, family: signature, profile: signature}
+  - {id: network.ssh.hostkey.dsa, algorithm: DSA, family: signature, profile: signature}
+  - {id: network.ssh.hostkey.mldsa44-ed25519, algorithm: ML-DSA-44 + Ed25519, family: signature, profile: hybrid-signature}
+  - {id: network.ssh.cipher.aes, algorithm: AES, family: cipher, profile: symmetric}
+  - {id: network.ssh.cipher.chacha20, algorithm: ChaCha20, family: cipher, profile: symmetric}
+  - {id: network.ssh.cipher.3des, algorithm: 3DES, family: cipher, profile: symmetric}
+  - {id: network.ssh.mac.hmac-sha2, algorithm: HMAC-SHA2, family: hash, profile: symmetric}
+  - {id: network.ssh.mac.hmac-sha1, algorithm: HMAC-SHA1, family: hash, profile: symmetric}
