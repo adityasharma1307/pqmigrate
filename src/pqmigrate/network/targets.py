@@ -86,6 +86,10 @@ def _split_host_port(hostport: str, protocol: str) -> tuple[str, int]:
             raise TargetError("port ranges are not allowed")
         port = int(port_text)
     elif hostport.count(":") > 1:
+        try:
+            ipaddress.IPv6Address(hostport)
+        except ValueError:
+            raise TargetError("invalid host") from None
         host, port = hostport, default_port
     else:
         host, port = hostport, default_port

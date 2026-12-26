@@ -9,7 +9,7 @@ stdlib `ssl` handshake. No authentication is attempted.
 from __future__ import annotations
 
 import os
-import socket
+import select
 import ssl
 import struct
 from dataclasses import dataclass, field
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pqmigrate.network.io import ProbeError, connect
+from pqmigrate.network.io import ProbeError, connect, connect_resolved, deadline_after, remaining
 
 _HRR_RANDOM = bytes.fromhex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")
 _MAX_HANDSHAKE = 64 * 1024
@@ -313,7 +313,9 @@ def _handshake_messages(sock) -> list[tuple[int, bytes]]:
 
 
 def probe_tls(host: str, port: int, timeout: float, server_hostname: str | None) -> TlsObservation:
-    sock = connect(host, port, timeout)
+    deadline = deadline_after(timeout)
+    sock = connect(host, port, deadline)
+    peer = (sock.family, sock.sockaddr)
     try:
         sock.sendall(build_client_hello(server_hostname))
         messages = _handshake_messages(sock)
@@ -334,12 +336,28 @@ def probe_tls(host: str, port: int, timeout: float, server_hostname: str | None)
                 if mapped:
                     observation.kex, observation.named_group = mapped
     if not observation.certificates:
-        observation.certificates = fetch_certificates(host, port, timeout, server_hostname)
+        observation.certificates = fetch_certificates(peer, deadline, server_hostname or host)
     return observation
 
 
+def _handshake(tls: ssl.SSLSocket, deadline: float) -> None:
+    # wrap_socket detaches the original socket, so handshake I/O must use tls.
+    tls.setblocking(False)
+    while True:
+        left = remaining(deadline)
+        try:
+            tls.do_handshake()
+            return
+        except ssl.SSLWantReadError:
+            if not select.select([tls], [], [], left)[0]:
+                raise ProbeError("timeout") from None
+        except ssl.SSLWantWriteError:
+            if not select.select([], [tls], [], left)[1]:
+                raise ProbeError("timeout") from None
+
+
 def fetch_certificates(
-    host: str, port: int, timeout: float, server_hostname: str | None
+    peer: tuple[int, tuple], deadline: float, server_hostname: str
 ) -> list[bytes]:
     """Complete a verifying-disabled handshake and return DER certificates."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -348,9 +366,13 @@ def fetch_certificates(
     raw = None
     tls = None
     try:
-        raw = socket.create_connection((host, port), timeout=timeout)
-        raw.settimeout(timeout)
-        tls = context.wrap_socket(raw, server_hostname=server_hostname or host)
+        family, sockaddr = peer
+        raw = connect_resolved(family, sockaddr, deadline)
+        tls = context.wrap_socket(
+            raw, server_hostname=server_hostname, do_handshake_on_connect=False
+        )
+        _handshake(tls, deadline)
+        tls.settimeout(remaining(deadline))
         chain: list[bytes] = []
         getter = getattr(tls, "get_unverified_chain", None)
         if callable(getter):
@@ -364,7 +386,7 @@ def fetch_certificates(
             if leaf:
                 chain.append(leaf)
         return chain
-    except (OSError, ssl.SSLError, TimeoutError, ValueError):
+    except (OSError, ssl.SSLError, TimeoutError, ValueError, ProbeError):
         return []
     finally:
         if tls is not None:

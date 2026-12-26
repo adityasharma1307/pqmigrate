@@ -66,14 +66,18 @@ def _cards(findings: Sequence[Finding], result: ScanResult) -> list[str]:
         ("forge", lanes["forge_later"], _LANES["forge_later"]),
         ("", lanes[None], _LANES[None]),
         ("", progress, "Post-quantum or hybrid uses"),
-        ("", product, "In product code"),
-        ("", len(findings) - product, "In tests and fixtures"),
-        (
-            "",
-            result.skipped,
-            "Endpoints skipped" if result.item_noun == "endpoint" else "Files skipped",
-        ),
     ]
+    if result.item_noun == "endpoint":
+        cards.append(("", len(findings), "Endpoint findings"))
+        cards.append(("", result.skipped, "Endpoints skipped"))
+    else:
+        cards.extend(
+            (
+                ("", product, "In product code"),
+                ("", len(findings) - product, "In tests and fixtures"),
+                ("", result.skipped, "Files skipped"),
+            )
+        )
     return [
         f'<div class="card {css}"><b>{count}</b>{_text(label)}</div>' for css, count, label in cards
     ]
@@ -173,12 +177,13 @@ def render_html(result: ScanResult) -> str:
     heading = "Endpoints" if result.item_noun == "endpoint" else "Product code"
     parts.append(f"<h2>{heading} ({len(product)})</h2>")
     parts.extend(_table(product) if product else ['<p class="muted">No findings.</p>'])
-    parts.append(
-        f'<details><summary><h2 style="display:inline">Tests and fixtures ({len(checks)})'
-        "</h2></summary>"
-    )
-    parts.extend(_table(checks) if checks else ['<p class="muted">No findings.</p>'])
-    parts.append("</details>")
+    if result.item_noun != "endpoint":
+        parts.append(
+            f'<details><summary><h2 style="display:inline">Tests and fixtures ({len(checks)})'
+            "</h2></summary>"
+        )
+        parts.extend(_table(checks) if checks else ['<p class="muted">No findings.</p>'])
+        parts.append("</details>")
     skipped_heading = "Skipped endpoints" if result.item_noun == "endpoint" else "Skipped files"
     parts.append(f"<h2>{skipped_heading} ({result.skipped})</h2>")
     if result.skip_reasons:

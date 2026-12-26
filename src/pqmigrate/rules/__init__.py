@@ -141,6 +141,22 @@ def load_data(name: str) -> object:
 
 
 @lru_cache(maxsize=1)
+def load_network_rules() -> dict[str, Rule]:
+    """Load the opt-in network auditor rule table. This reads YAML only; it opens no sockets."""
+    data = load_data("network.yaml")
+    profiles = load_rules().profiles
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+        raise ValueError("Invalid network rule data")
+    rules: dict[str, Rule] = {}
+    for row in data["rules"]:
+        rule = Rule(row["id"], row["algorithm"], row["family"], profiles[row["profile"]])
+        if rule.id in rules or not rule.id.startswith("network."):
+            raise ValueError(f"Duplicate or invalid network rule: {rule.id}")
+        rules[rule.id] = rule
+    return rules
+
+
+@lru_cache(maxsize=1)
 def load_rules() -> RuleTable:
     root = files(__package__)
     sources = {

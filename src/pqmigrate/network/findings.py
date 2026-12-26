@@ -9,10 +9,9 @@ from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 
 from pqmigrate.model import Finding
-from pqmigrate.network.rules import load_network_rules
 from pqmigrate.network.ssh import SshObservation
 from pqmigrate.network.tls import TlsObservation
-from pqmigrate.rules import load_rules
+from pqmigrate.rules import load_network_rules, load_rules
 from pqmigrate.scan.assets import detect_assets
 
 _SSH_KEX = (
@@ -108,10 +107,10 @@ def _certificate_findings(certificates: list[bytes], location: str) -> list[Find
         return []
     rules = load_rules()
     findings = []
-    for index, item in enumerate(detect_assets(bytes(pem), location, rules)):
-        findings.append(replace(item, location=replace(item.location, path=location, line=None)))
-        if index >= 16:
+    for item in detect_assets(bytes(pem), location, rules):
+        if len(findings) >= 16:
             break
+        findings.append(replace(item, location=replace(item.location, path=location, line=None)))
     return findings
 
 

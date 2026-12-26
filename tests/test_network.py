@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -222,9 +223,16 @@ class TargetParserTests(unittest.TestCase):
         self.assertEqual(parse_target("[::1]:8443").host, "::1")
 
     def test_rejects_ranges_and_wildcards(self):
-        for text in ("10.0.0.0/24", "example.com:1-10", "*.example.com", "a.com,b.com"):
+        for text in (
+            "10.0.0.0/24",
+            "example.com:1-10",
+            "*.example.com",
+            "a.com,b.com",
+            "example.com:80:90",
+        ):
             with self.subTest(text=text), self.assertRaises(TargetError):
                 parse_target(text)
+        self.assertEqual(parse_target("::1").host, "::1")
 
     def test_targets_file_ignores_comments(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -441,17 +449,47 @@ class LoopbackAuditTests(unittest.TestCase):
 
     def test_scan_stays_offline_and_does_not_import_network(self):
         (self.root / "a.py").write_text("rsa.generate_private_key()\n", encoding="utf-8")
-        script = (
-            "import sys\n"
-            "from pathlib import Path\n"
-            "from pqmigrate.scan import scan_report\n"
-            "scan_report(Path(sys.argv[1]))\n"
-            "assert 'pqmigrate.network' not in sys.modules\n"
-            "assert 'pqmigrate.network.tls' not in sys.modules\n"
-            "assert 'socket' not in sys.modules or True\n"
-        )
-        # socket may already be imported by the interpreter; the scan path must not
-        # import the auditor.
+        script = r"""
+import socket
+import sys
+
+opened = []
+_real = socket.socket
+
+class Guard(_real):
+    def connect(self, *args, **kwargs):
+        opened.append(args)
+        raise AssertionError("scan opened a socket")
+    def connect_ex(self, *args, **kwargs):
+        opened.append(args)
+        raise AssertionError("scan opened a socket")
+
+def no_dns(*args, **kwargs):
+    raise AssertionError("scan resolved DNS")
+
+def no_connect(*args, **kwargs):
+    raise AssertionError("scan opened a socket")
+
+socket.socket = Guard
+socket.getaddrinfo = no_dns
+socket.create_connection = no_connect
+
+from pqmigrate.cli import main
+sys.argv = ["pqmigrate", "scan", sys.argv[1], "--format", "json"]
+try:
+    main()
+except SystemExit as error:
+    if error.code not in (0, None):
+        raise
+assert not opened
+for name in (
+    "pqmigrate.network",
+    "pqmigrate.network.tls",
+    "pqmigrate.network.ssh",
+    "pqmigrate.network.io",
+):
+    assert name not in sys.modules, name
+"""
         completed = subprocess.run(
             [sys.executable, "-c", script, str(self.root)],
             capture_output=True,
@@ -459,6 +497,114 @@ class LoopbackAuditTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_scan_ingest_does_not_import_network_sockets(self):
+        (self.root / "a.py").write_text(
+            "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+            "rsa.generate_private_key(public_exponent=65537, key_size=2048)\n",
+            encoding="utf-8",
+        )
+        cbom = self.root / "scan.cbom.json"
+        cbom.write_text(json.dumps(build_cbom(scan_report(self.root))), encoding="utf-8")
+        script = r"""
+import sys
+from pqmigrate.cli import main
+sys.argv = ["pqmigrate", "scan", sys.argv[1], "--ingest", sys.argv[2], "--format", "json"]
+try:
+    main()
+except SystemExit as error:
+    if error.code not in (0, None):
+        raise
+for name in (
+    "pqmigrate.network",
+    "pqmigrate.network.tls",
+    "pqmigrate.network.ssh",
+    "pqmigrate.network.io",
+):
+    assert name not in sys.modules, name
+"""
+        completed = subprocess.run(
+            [sys.executable, "-c", script, str(self.root), str(cbom)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_slow_drip_tls_respects_wall_clock_timeout(self):
+        def drip(conn: socket.socket) -> None:
+            conn.settimeout(3)
+            try:
+                conn.recv(4096)
+                for _ in range(40):
+                    conn.sendall(b"\x16")
+                    time.sleep(0.4)
+            except OSError:
+                pass
+
+        port = self.serve(drip)
+        started = time.monotonic()
+        result = audit_report(
+            [Target("127.0.0.1", port, "tls", "drip")],
+            timeout=1.0,
+            concurrency=1,
+        )
+        elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 2.5)
+        self.assertEqual(result.skip_reasons.get("timeout"), 1)
+
+    def test_slow_drip_ssh_respects_wall_clock_timeout(self):
+        def drip(conn: socket.socket) -> None:
+            conn.settimeout(3)
+            try:
+                for byte in b"SSH-2.0-slow\r\n":
+                    conn.sendall(bytes([byte]))
+                    time.sleep(0.4)
+                conn.recv(256)
+            except OSError:
+                pass
+
+        port = self.serve(drip)
+        started = time.monotonic()
+        result = audit_report(
+            [Target("127.0.0.1", port, "ssh", "drip")],
+            timeout=1.0,
+            concurrency=1,
+        )
+        elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 2.5)
+        self.assertEqual(result.skip_reasons.get("timeout"), 1)
+
+    def test_endless_ssh_pre_banner_lines_are_bounded(self):
+        def chatter(conn: socket.socket) -> None:
+            conn.settimeout(3)
+            try:
+                while True:
+                    conn.sendall(b"notice\r\n")
+                    time.sleep(0.05)
+            except OSError:
+                pass
+
+        port = self.serve(chatter)
+        started = time.monotonic()
+        result = audit_report(
+            [Target("127.0.0.1", port, "ssh", "chat")],
+            timeout=1.0,
+            concurrency=1,
+        )
+        elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 2.5)
+        self.assertTrue(result.coverage_gaps)
+
+    def test_endpoint_html_cards_do_not_talk_about_product_code(self):
+        from pqmigrate.report.html import render_html
+
+        port = self.serve(_tls_handler(self.cert, self.key))
+        result = audit_report([Target("127.0.0.1", port, "tls", "x")])
+        html = render_html(result)
+        self.assertIn("Endpoint findings", html)
+        self.assertNotIn("In product code", html)
+        self.assertNotIn("In tests and fixtures", html)
 
 
 class HandshakeRecordTests(unittest.TestCase):

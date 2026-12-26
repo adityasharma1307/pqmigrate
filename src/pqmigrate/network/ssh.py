@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from pqmigrate.network.io import ProbeError, connect, read_until
+from pqmigrate.network.io import ProbeError, connect, deadline_after, read_until
 
 _MAX_BANNER = 8 * 1024
 _MAX_PACKET = 35_000
@@ -58,11 +58,15 @@ def _read_packet(sock) -> bytes:
 
 
 def probe_ssh(host: str, port: int, timeout: float) -> SshObservation:
-    sock = connect(host, port, timeout)
+    sock = connect(host, port, deadline_after(timeout))
     try:
         banner_bytes = read_until(sock, b"\n", _MAX_BANNER)
         # Some servers send extra lines before the identification string.
+        skipped = 0
         while not banner_bytes.startswith(b"SSH-"):
+            skipped += 1
+            if skipped > 16:
+                raise ProbeError("ssh_error")
             banner_bytes = read_until(sock, b"\n", _MAX_BANNER)
         banner = banner_bytes.decode("ascii", "replace").strip()
         if not banner.startswith("SSH-"):
