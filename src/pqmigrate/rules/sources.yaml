@@ -83,3 +83,11 @@ openssh-9.9-sntrup761:
   title: "OpenSSH 9.9 release notes: the hybrid Streamlined NTRUPrime/X25519 key exchange algorithm is also available under the IANA name sntrup761x25519-sha512"
   published: "2024-09-19"
   url: https://www.openssh.com/releasenotes.html
+ietf-rfc-8446:
+  title: "RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3"
+  published: "2018-08"
+  url: https://www.rfc-editor.org/rfc/rfc8446.html
+ietf-rfc-4253:
+  title: "RFC 4253: The Secure Shell (SSH) Transport Layer Protocol"
+  published: "2006-01"
+  url: https://www.rfc-editor.org/rfc/rfc4253.html

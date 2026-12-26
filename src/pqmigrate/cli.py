@@ -22,7 +22,10 @@ _FORMATS = ("text", "json", "cbom", "sarif", "html")
 @click.group()
 @click.version_option(package_name="pqmigrate")
 def cli() -> None:
-    """Find cryptography in source files, keys, and certificates."""
+    """Find cryptography in source files, keys, and certificates.
+
+    `scan` stays offline. Live TLS and SSH checks are opt-in: `pqmigrate audit-network`.
+    """
 
 
 @cli.command("scan")
@@ -133,10 +136,11 @@ def scan_command(
             raise click.exceptions.Exit(1)
 
 
+from pqmigrate.cli_network import audit_network_command  # noqa: E402
 from pqmigrate.cli_plan import plan_command  # noqa: E402
 from pqmigrate.cli_sign import sign_command, verify_command  # noqa: E402
 
-for _command in (plan_command, sign_command, verify_command):
+for _command in (plan_command, sign_command, verify_command, audit_network_command):
     cli.add_command(_command)
 
 

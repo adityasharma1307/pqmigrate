@@ -75,6 +75,22 @@ ssh-sntrup-hybrid:
   severity: info
   quantum_status: hybrid
   source_ids: [openssh-9.9-sntrup761]
+tls-legacy:
+  lane: harvest_now_decrypt_later
+  severity: high
+  quantum_status: broken_by_shor
+  fix: TLS 1.2 and earlier cannot negotiate ML-KEM hybrid key exchange. Move the endpoint to TLS 1.3 and offer X25519MLKEM768 (RFC 10024).
+  source_ids: [nist-ir-8547, ietf-rfc-8446, ietf-rfc-10024]
+tls13:
+  severity: info
+  quantum_status: unknown
+  fix: "TLS 1.3 is in use. Check the negotiated named group: classical groups remain harvest-now risks; X25519MLKEM768 is the hybrid post-quantum default."
+  source_ids: [ietf-rfc-8446, ietf-rfc-10024]
+tls-draft-hybrid:
+  severity: info
+  quantum_status: hybrid
+  fix: This is a pre-standard Kyber hybrid group. Prefer the standardized X25519MLKEM768 group (RFC 10024) once peers support it.
+  source_ids: [nist-fips-203, ietf-rfc-10024]
 git-signing:
   lane: forge_later
   severity: low

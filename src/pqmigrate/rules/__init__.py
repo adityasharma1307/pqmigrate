@@ -122,7 +122,14 @@ class RuleTable:
 
 # Bundled YAML files that hold data other than detection rules.
 DATA_FILES = frozenset(
-    {"sources.yaml", "profiles.yaml", "plan.yaml", "ingest.yaml", "artefacts.yaml"}
+    {
+        "sources.yaml",
+        "profiles.yaml",
+        "plan.yaml",
+        "ingest.yaml",
+        "artefacts.yaml",
+        "network.yaml",
+    }
 )
 
 
@@ -131,6 +138,22 @@ def load_data(name: str) -> object:
     if name not in DATA_FILES:
         raise ValueError(f"Unknown data file: {name}")
     return yaml.safe_load(files(__package__).joinpath(name).read_text("utf-8"))
+
+
+@lru_cache(maxsize=1)
+def load_network_rules() -> dict[str, Rule]:
+    """Load the opt-in network auditor rule table. This reads YAML only; it opens no sockets."""
+    data = load_data("network.yaml")
+    profiles = load_rules().profiles
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+        raise ValueError("Invalid network rule data")
+    rules: dict[str, Rule] = {}
+    for row in data["rules"]:
+        rule = Rule(row["id"], row["algorithm"], row["family"], profiles[row["profile"]])
+        if rule.id in rules or not rule.id.startswith("network."):
+            raise ValueError(f"Duplicate or invalid network rule: {rule.id}")
+        rules[rule.id] = rule
+    return rules
 
 
 @lru_cache(maxsize=1)

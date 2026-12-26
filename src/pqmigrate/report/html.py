@@ -66,10 +66,18 @@ def _cards(findings: Sequence[Finding], result: ScanResult) -> list[str]:
         ("forge", lanes["forge_later"], _LANES["forge_later"]),
         ("", lanes[None], _LANES[None]),
         ("", progress, "Post-quantum or hybrid uses"),
-        ("", product, "In product code"),
-        ("", len(findings) - product, "In tests and fixtures"),
-        ("", result.skipped, "Files skipped"),
     ]
+    if result.item_noun == "endpoint":
+        cards.append(("", len(findings), "Endpoint findings"))
+        cards.append(("", result.skipped, "Endpoints skipped"))
+    else:
+        cards.extend(
+            (
+                ("", product, "In product code"),
+                ("", len(findings) - product, "In tests and fixtures"),
+                ("", result.skipped, "Files skipped"),
+            )
+        )
     return [
         f'<div class="card {css}"><b>{count}</b>{_text(label)}</div>' for css, count, label in cards
     ]
@@ -123,7 +131,9 @@ def render_html(result: ScanResult) -> str:
     findings = result.findings
     product = [item for item in findings if item.path_kind == "product"]
     checks = [item for item in findings if item.path_kind != "product"]
-    unit = "file" if result.scanned_files == 1 else "files"
+    noun = result.item_noun
+    unit = noun if result.scanned_files == 1 else f"{noun}s"
+    verb = "Audited" if noun == "endpoint" else "Scanned"
     parts = [
         "<!doctype html>",
         '<html lang="en"><head><meta charset="utf-8">',
@@ -133,7 +143,7 @@ def render_html(result: ScanResult) -> str:
         "<title>pqmigrate report</title>",
         f"<style>{_STYLE}</style></head><body>",
         "<h1>pqmigrate report</h1>",
-        f'<p class="muted">Scanned {result.scanned_files} {unit}, skipped {result.skipped}. '
+        f'<p class="muted">{verb} {result.scanned_files} {unit}, skipped {result.skipped}. '
         f"{len(findings)} findings. pqmigrate {_text(tool_version())}. Rule-based: it will "
         "miss things.</p>",
         *(
@@ -164,15 +174,18 @@ def render_html(result: ScanResult) -> str:
     fixes = _top_fixes(findings)
     if fixes:
         parts.extend(("<h2>Top fixes</h2><ol>", *fixes, "</ol>"))
-    parts.append(f"<h2>Product code ({len(product)})</h2>")
+    heading = "Endpoints" if result.item_noun == "endpoint" else "Product code"
+    parts.append(f"<h2>{heading} ({len(product)})</h2>")
     parts.extend(_table(product) if product else ['<p class="muted">No findings.</p>'])
-    parts.append(
-        f'<details><summary><h2 style="display:inline">Tests and fixtures ({len(checks)})'
-        "</h2></summary>"
-    )
-    parts.extend(_table(checks) if checks else ['<p class="muted">No findings.</p>'])
-    parts.append("</details>")
-    parts.append(f"<h2>Skipped files ({result.skipped})</h2>")
+    if result.item_noun != "endpoint":
+        parts.append(
+            f'<details><summary><h2 style="display:inline">Tests and fixtures ({len(checks)})'
+            "</h2></summary>"
+        )
+        parts.extend(_table(checks) if checks else ['<p class="muted">No findings.</p>'])
+        parts.append("</details>")
+    skipped_heading = "Skipped endpoints" if result.item_noun == "endpoint" else "Skipped files"
+    parts.append(f"<h2>{skipped_heading} ({result.skipped})</h2>")
     if result.skip_reasons:
         parts.append("<table><tbody>")
         parts.extend(
