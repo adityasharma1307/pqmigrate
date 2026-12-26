@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## [0.1.1] - 2026-12-26
 
-- `pqmigrate audit-network` audits listed TLS and SSH endpoints. It is opt-in.
-  `pqmigrate scan` stays offline. Findings use the same report formats and can be
-  merged with a repository scan through `--ingest` or `plan` on a CBOM.
+- `pqmigrate audit-network` audits listed TLS and SSH endpoints. It is opt-in
+  and connects only to explicit targets. `pqmigrate scan` stays offline and does
+  not import the auditor.
+- TLS uses a pure-Python ClientHello/ServerHello probe so hybrid groups such as
+  `X25519MLKEM768` can be detected, and reads the presented certificate chain.
+  SSH reads the banner and `SSH_MSG_KEXINIT` only; it does not authenticate.
+- Each endpoint has one wall-clock deadline covering DNS, connect, handshake
+  reads and certificate fetch.
+- Findings use the same text, JSON, CycloneDX 1.6 CBOM, SARIF 2.1.0 and HTML
+  reports as `scan`, and can be merged through `--ingest` or `plan` on a CBOM.
 
 ## 0.1.0 (6 Dec 2026)
 
