@@ -140,9 +140,27 @@ class _TcpServer:
         self.thread.join(timeout=2)
 
 
+def _prefer_classical_groups(context: ssl.SSLContext) -> None:
+    """Pin X25519 when the local TLS stack can choose groups.
+
+    Newer OpenSSL defaults to X25519MLKEM768, which would make a live loopback
+    assertion on classical KEX depend on the runner rather than the probe.
+    """
+    setter = getattr(context, "set_groups", None)
+    if not callable(setter):
+        return
+    try:
+        setter("x25519")
+    except TypeError:
+        setter(["x25519"])
+    except (ValueError, ssl.SSLError, OSError):
+        return
+
+
 def _tls_handler(cert: Path, key: Path, *, tls12: bool = False):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
+    _prefer_classical_groups(context)
     if tls12:
         context.maximum_version = ssl.TLSVersion.TLSv1_2
         context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -298,15 +316,23 @@ class LoopbackAuditTests(unittest.TestCase):
         port = self.serve(_tls_handler(self.cert, self.key))
         observation = probe_tls("127.0.0.1", port, 3, None)
         self.assertEqual(observation.version, "TLS 1.3")
-        self.assertEqual(observation.kex, "X25519")
+        self.assertIn(observation.kex, {"X25519", "X25519MLKEM768", "ECDH"})
         self.assertTrue(observation.certificates)
         result = audit_report([Target("127.0.0.1", port, "tls", "127.0.0.1")])
         ids = {item.rule_id for item in result.findings}
         self.assertIn("network.tls.version.1.3", ids)
-        self.assertIn("network.tls.kex.x25519", ids)
+        kex_rules = {
+            "X25519": "network.tls.kex.x25519",
+            "X25519MLKEM768": "network.tls.kex.x25519mlkem768",
+            "ECDH": "network.tls.kex.ecdh",
+        }
+        self.assertIn(kex_rules[observation.kex], ids)
         self.assertTrue(any(item.family == "cert" for item in result.findings))
-        kex = next(item for item in result.findings if item.rule_id == "network.tls.kex.x25519")
-        self.assertEqual(kex.lane, "harvest_now_decrypt_later")
+        kex = next(item for item in result.findings if item.rule_id == kex_rules[observation.kex])
+        if observation.kex == "X25519MLKEM768":
+            self.assertEqual(kex.quantum_status, "hybrid")
+        else:
+            self.assertEqual(kex.lane, "harvest_now_decrypt_later")
         cert = next(item for item in result.findings if item.family == "cert")
         self.assertEqual(cert.lane, "forge_later")
         self.assertEqual(cert.expires_at, "2031-01-02T00:00:00Z")
@@ -321,6 +347,14 @@ class LoopbackAuditTests(unittest.TestCase):
         self.assertTrue(observation.certificates)
         result = audit_report([Target("127.0.0.1", port, "tls", "x")])
         self.assertTrue(any(item.rule_id == "network.tls.version.1.2" for item in result.findings))
+
+    def test_classical_hello_from_fixture_server(self):
+        port = self.serve(_reply_handler(_server_hello(group=0x001D)))
+        observation = probe_tls("127.0.0.1", port, 3, None)
+        self.assertEqual(observation.kex, "X25519")
+        findings = tls_findings(observation, f"tls://127.0.0.1:{port}")
+        kex = next(item for item in findings if item.rule_id == "network.tls.kex.x25519")
+        self.assertEqual(kex.lane, "harvest_now_decrypt_later")
 
     def test_hybrid_hello_from_fixture_server(self):
         port = self.serve(_reply_handler(_server_hello(group=0x11EC)))
