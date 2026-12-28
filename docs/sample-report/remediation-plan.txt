@@ -6,54 +6,54 @@ Lane 2: harvest now, decrypt later (start now)
 
   1. [high] X25519 (kex; high confidence; 1 place) [source.x25519]
      Where: "src/pqmigrate/network/tls.py":142
-     Replace with: ML-KEM-768 (FIPS 203), the NIST default; ML-KEM-1024 for CNSA 2.0 systems.
+     Replace with: ML-KEM-768 (FIPS 203), the NIST default.
      Hybrid: Yes during the transition: X25519MLKEM768 in TLS 1.3 (RFC 10024) and mlkem768x25519-sha256 in SSH. NSA does not require hybrids for national security systems.
      Library: OpenSSL 3.5 or later, Go 1.24 or later (crypto/tls, crypto/mlkem), JDK 27, OpenSSH 10.0 or later.
-     Sources: nist-ir-8547, nist-fips-203, ietf-rfc-10024, openssl-3.5, go-1.24, openjdk-jep-527, openssh-release-notes, cnsa-2.0, nsa-cnsa-2.0-advisory
+     Sources: nist-ir-8547, nist-fips-203, ietf-rfc-10024, openssl-3.5, go-1.24, openjdk-jep-527, openssh-release-notes
 
 Lane 1: forge later (plan now, move trust roots first)
   Signatures, certificates and code signing break only once a quantum computer exists. NIST deprecates RSA, ECDSA and EdDSA after 2030 and disallows them after 2035. Firmware, code-signing and other long-lived trust roots are hard to change, so move them first.
-  Sources: nist-ir-8547, ncsc-pqc-timelines, cnsa-2.0, nsa-cnsa-2.0-advisory
+  Sources: nist-ir-8547, ncsc-pqc-timelines
 
   1. [medium] Ed25519 (signature; high confidence; 7 places, 7 in tests or fixtures) [source.ed25519]
      Where: "tests/test_corpus.py":25, "tests/test_edge_review.py":70, "tests/test_edge_review.py":231, "tests/test_edge_review2.py":108, "tests/test_edge_review2.py":460, (+2 more)
-     Replace with: ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems.
+     Replace with: ML-DSA-65 (FIPS 204).
      Hybrid: Yes while verifiers catch up: composite ML-DSA in X.509 (RFC 10073), ssh-mldsa44-ed25519 in OpenSSH 10.6, or a hybrid Ed25519 + ML-DSA-87 release signature with `pqmigrate sign`.
      Library: OpenSSL 3.5 or later for ML-DSA; qknot (via `pqmigrate sign`) for release artefacts.
-     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices. It is not a compliance route: CNSA 2.0 approves neither SLH-DSA nor Ed25519 for national security systems.
-     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, cnsa-2.0, nsa-cnsa-2.0-advisory, openssl-3.5
+     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices.
+     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, openssl-3.5
 
   2. [medium] Ed25519 (signature; high confidence; 2 places, 2 in tests or fixtures) [artefact.ed25519.signature]
      Where: "tests/fixtures/signatures/app-ed25519.tar.gz.sig", "tests/fixtures/signatures/app-ssh-ed25519.tar.gz.sig"
-     Replace with: ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems.
+     Replace with: ML-DSA-65 (FIPS 204).
      Hybrid: Yes while verifiers catch up: composite ML-DSA in X.509 (RFC 10073), ssh-mldsa44-ed25519 in OpenSSH 10.6, or a hybrid Ed25519 + ML-DSA-87 release signature with `pqmigrate sign`.
      Library: OpenSSL 3.5 or later for ML-DSA; qknot (via `pqmigrate sign`) for release artefacts.
-     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices. It is not a compliance route: CNSA 2.0 approves neither SLH-DSA nor Ed25519 for national security systems.
-     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, cnsa-2.0, nsa-cnsa-2.0-advisory, openssl-3.5
+     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices.
+     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, openssl-3.5
 
   3. [medium] RSA (signature; high confidence; 2 places, 2 in tests or fixtures) [artefact.rsa.signature]
      Where: "tests/fixtures/signatures/app-rsa.tar.gz.asc", "tests/fixtures/signatures/app-ssh-rsa.tar.gz.sig"
-     Replace with: ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems.
+     Replace with: ML-DSA-65 (FIPS 204).
      Hybrid: Yes while verifiers catch up: composite ML-DSA in X.509 (RFC 10073), ssh-mldsa44-ed25519 in OpenSSH 10.6, or a hybrid Ed25519 + ML-DSA-87 release signature with `pqmigrate sign`.
      Library: OpenSSL 3.5 or later for ML-DSA; qknot (via `pqmigrate sign`) for release artefacts.
-     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices. It is not a compliance route: CNSA 2.0 approves neither SLH-DSA nor Ed25519 for national security systems.
-     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, cnsa-2.0, nsa-cnsa-2.0-advisory, openssl-3.5
+     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices.
+     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, openssl-3.5
 
   4. [medium] ECDSA (signature; high confidence; 1 place, 1 in tests or fixtures) [artefact.ecdsa.signature]
      Where: "tests/fixtures/signatures/app-ssh-ecdsa.tar.gz.sig"
-     Replace with: ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems.
+     Replace with: ML-DSA-65 (FIPS 204).
      Hybrid: Yes while verifiers catch up: composite ML-DSA in X.509 (RFC 10073), ssh-mldsa44-ed25519 in OpenSSH 10.6, or a hybrid Ed25519 + ML-DSA-87 release signature with `pqmigrate sign`.
      Library: OpenSSL 3.5 or later for ML-DSA; qknot (via `pqmigrate sign`) for release artefacts.
-     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices. It is not a compliance route: CNSA 2.0 approves neither SLH-DSA nor Ed25519 for national security systems.
-     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, cnsa-2.0, nsa-cnsa-2.0-advisory, openssl-3.5
+     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices.
+     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, openssl-3.5
 
   5. [medium] ECDSA (signature; high confidence; 1 place, 1 in tests or fixtures) [source.ecdsa]
      Where: "tests/test_signatures.py":88
-     Replace with: ML-DSA-65 (FIPS 204); ML-DSA-87 for CNSA 2.0 systems.
+     Replace with: ML-DSA-65 (FIPS 204).
      Hybrid: Yes while verifiers catch up: composite ML-DSA in X.509 (RFC 10073), ssh-mldsa44-ed25519 in OpenSSH 10.6, or a hybrid Ed25519 + ML-DSA-87 release signature with `pqmigrate sign`.
      Library: OpenSSL 3.5 or later for ML-DSA; qknot (via `pqmigrate sign`) for release artefacts.
-     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices. It is not a compliance route: CNSA 2.0 approves neither SLH-DSA nor Ed25519 for national security systems.
-     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, cnsa-2.0, nsa-cnsa-2.0-advisory, openssl-3.5
+     Hedge: For long-lived roots, SLH-DSA (FIPS 205) is a hedge that does not rely on lattices.
+     Sources: nist-ir-8547, nist-fips-204, nist-fips-205, ietf-rfc-10073, openssh-release-notes, openssl-3.5
 
 Needs a closer look (use not known)
   Quantum-vulnerable keys whose use the scanner could not tell. Decide whether each one signs or encrypts, then follow that lane.
@@ -79,12 +79,11 @@ Low priority (no quantum break)
 
   1. [info] SHA-256 (hash; high confidence; 12 places, 8 in tests or fixtures) [source.sha256]
      Where: "src/pqmigrate/ingest.py":236, "src/pqmigrate/ingest.py":344, "src/pqmigrate/rules/__init__.py":65, "src/pqmigrate/scan/refine.py":21, "tests/test_cbom_roundtrip.py":46, (+7 more)
-     Replace with: Keep. NIST sees no need to leave SHA-2 and counts AES-128 as category 1; CNSA 2.0 requires AES-256 and SHA-384 or SHA-512.
+     Replace with: Keep. NIST sees no need to leave SHA-2 and counts AES-128 as category 1.
      Hybrid: Not applicable.
-     Library: No change needed outside a CNSA 2.0 profile.
-     Sources: nist-ir-8547, cnsa-2.0, nsa-cnsa-2.0-advisory
+     Library: No change needed.
+     Sources: nist-ir-8547
 
-cnsa-2.0: CNSA 2.0 FAQ, version 2.2 (2026-10) https://www.nsa.gov/Press-Room/Digital-Media-Center/Document-Gallery/igphoto/2003071836/
 go-1.24: Go 1.24 release notes (crypto/mlkem; X25519MLKEM768 on by default in crypto/tls) (2025-02) https://go.dev/doc/go1.24
 ietf-rfc-10024: RFC 10024: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3 (2026-08-10) https://www.rfc-editor.org/rfc/rfc10024.html
 ietf-rfc-10073: RFC 10073: Composite ML-DSA for X.509 (ML-DSA with RSA, ECDSA, Ed25519 or Ed448) (2026-11) https://datatracker.ietf.org/doc/draft-ietf-lamps-pq-composite-sigs/
@@ -93,7 +92,6 @@ nist-fips-203: NIST FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism S
 nist-fips-204: NIST FIPS 204: Module-Lattice-Based Digital Signature Standard (2024-08-13) https://csrc.nist.gov/pubs/fips/204/final
 nist-fips-205: NIST FIPS 205: Stateless Hash-Based Digital Signature Standard (2024-08-13) https://csrc.nist.gov/pubs/fips/205/final
 nist-ir-8547: NIST IR 8547: Transition to Post-Quantum Cryptography Standards (2026-10-27) https://csrc.nist.gov/pubs/ir/8547/final
-nsa-cnsa-2.0-advisory: Announcing the Commercial National Security Algorithm Suite 2.0 (2022-09-07) https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF
 openjdk-jep-527: OpenJDK JEP 527 in JDK 27 (X25519MLKEM768 first in the TLS 1.3 default list) (2026-09-15) https://openjdk.org/jeps/527
 openssh-release-notes: OpenSSH release notes: 10.0 made the hybrid post-quantum algorithm mlkem768x25519-sha256 the default key agreement in ssh(1); 10.6 enabled ssh-mldsa44-ed25519 (2026-10) https://www.openssh.com/releasenotes.html
 openssl-3.5: OpenSSL 3.5.0 release notes (ML-KEM, ML-DSA, SLH-DSA; hybrid X25519MLKEM768 by default) (2025-04-08) https://raw.githubusercontent.com/openssl/openssl/master/NEWS.md

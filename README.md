@@ -7,10 +7,12 @@ CycloneDX CBOM, SARIF 2.1.0, or a single HTML report. It works offline.
 `pqmigrate audit-network` is a separate opt-in command that checks listed TLS
 and SSH endpoints for post-quantum readiness.
 
-Sample output from this repository: [HTML report](docs/sample-report/repo-report.html),
+Sample output from this repository: [rendered preview](https://adityasharma1307.github.io/pqmigrate/)
+and the files in [`docs/sample-report/`](docs/sample-report/)
+([HTML report](docs/sample-report/repo-report.html),
 [CycloneDX CBOM](docs/sample-report/sample.cdx.json),
-[remediation plan](docs/sample-report/remediation-plan.txt), and a short
-[summary](docs/sample-report/README.md).
+[remediation plan](docs/sample-report/remediation-plan.txt),
+[summary](docs/sample-report/README.md)).
 
 ```sh
 pipx install pqmigrate
@@ -204,7 +206,7 @@ jobs:
       # SARIF is written under $RUNNER_TEMP. A file already at that path is
       # removed first (the path itself, not a symlink target), so a committed or
       # symlinked pqmigrate.sarif in the checkout is not uploaded or overwritten.
-      - uses: adityasharma1307/pqmigrate@21c029b07ecbd9d13bcf50ea74631de86c9b1a82  # v0.1.1
+      - uses: adityasharma1307/pqmigrate@1a0ff78019d08518b12d76d8b8a7ad610a696860  # v0.1.2
         with:
           fail-on: high  # optional
 ```
@@ -280,9 +282,9 @@ findings) scanned in 0.79 s, not counting the time to create it. Run
 
 ## Contact / Audits
 
-Aditya Sharma offers fixed-scope 72-hour PQC readiness audits: a codebase CBOM,
-a live TLS/SSH check, a CI gate, and a 90-day remediation plan.
-[aditya-sharma.com](https://aditya-sharma.com). Repository issues:
+Free Pilot PQC Readiness Audit: a codebase CBOM, a live TLS/SSH check, and a
+written remediation plan. Optional paid hands-on migration PRs can ship the
+fixes. [aditya-sharma.com](https://aditya-sharma.com). Repository issues:
 [github.com/adityasharma1307/pqmigrate/issues](https://github.com/adityasharma1307/pqmigrate/issues).
 
 ## License
