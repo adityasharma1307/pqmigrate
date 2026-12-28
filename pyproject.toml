@@ -4,12 +4,25 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pqmigrate"
-version = "0.1.1"
-description = "Inventory cryptography in source code, keys, and certificates"
+version = "0.1.2"
+description = "Cryptographic inventory (CycloneDX CBOM and SARIF) for source, keys, and certificates, plus opt-in live TLS/SSH post-quantum readiness auditing"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = [
+    "post-quantum",
+    "pqc",
+    "cbom",
+    "cyclonedx",
+    "cryptography",
+    "ml-kem",
+    "ml-dsa",
+    "tls",
+    "ssh",
+    "sarif",
+    "security",
+]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -31,6 +44,7 @@ Homepage = "https://github.com/adityasharma1307/pqmigrate"
 Source = "https://github.com/adityasharma1307/pqmigrate"
 Issues = "https://github.com/adityasharma1307/pqmigrate/issues"
 Changelog = "https://github.com/adityasharma1307/pqmigrate/blob/main/CHANGELOG.md"
+"Sample Report" = "https://github.com/adityasharma1307/pqmigrate/tree/main/docs/sample-report"
 
 [project.optional-dependencies]
 sign = ["qknot>=2.0"]

@@ -1,9 +1,16 @@
 # pqmigrate
 
-pqmigrate scans a repository for cryptography that a large quantum computer could
-break: RSA, elliptic-curve and Diffie-Hellman keys, signatures and certificates,
-and the settings that use them. It reads files and never runs them. It works
-offline.
+pqmigrate inventories cryptography that a large quantum computer could break:
+RSA, elliptic-curve and Diffie-Hellman keys, signatures and certificates, and
+the settings that use them. `scan` reads files, never runs them, and can write a
+CycloneDX CBOM, SARIF 2.1.0, or a single HTML report. It works offline.
+`pqmigrate audit-network` is a separate opt-in command that checks listed TLS
+and SSH endpoints for post-quantum readiness.
+
+Sample output from this repository: [HTML report](docs/sample-report/repo-report.html),
+[CycloneDX CBOM](docs/sample-report/sample.cdx.json),
+[remediation plan](docs/sample-report/remediation-plan.txt), and a short
+[summary](docs/sample-report/README.md).
 
 ```sh
 pipx install pqmigrate
@@ -176,6 +183,9 @@ years to replace, so begin that work now.
 
 ## GitHub Action
 
+The Action runs the offline `scan` and can upload SARIF. Live TLS and SSH checks
+stay on the opt-in `pqmigrate audit-network` command.
+
 ```yaml
 name: pqmigrate
 on: [push, pull_request]
@@ -194,7 +204,7 @@ jobs:
       # SARIF is written under $RUNNER_TEMP. A file already at that path is
       # removed first (the path itself, not a symlink target), so a committed or
       # symlinked pqmigrate.sarif in the checkout is not uploaded or overwritten.
-      - uses: adityasharma1307/pqmigrate@282e3ab390fedeeedcaf85d2c7aae466b36344c4  # v0.1.0
+      - uses: adityasharma1307/pqmigrate@21c029b07ecbd9d13bcf50ea74631de86c9b1a82  # v0.1.1
         with:
           fail-on: high  # optional
 ```
@@ -267,6 +277,13 @@ Known gaps:
 On Linux x86-64 with Python 3.13.5, a tree of 50,000 small files (100 with
 findings) scanned in 0.79 s, not counting the time to create it. Run
 `python benchmarks/scan.py` to repeat it.
+
+## Contact / Audits
+
+Aditya Sharma offers fixed-scope 72-hour PQC readiness audits: a codebase CBOM,
+a live TLS/SSH check, a CI gate, and a 90-day remediation plan.
+[aditya-sharma.com](https://aditya-sharma.com). Repository issues:
+[github.com/adityasharma1307/pqmigrate/issues](https://github.com/adityasharma1307/pqmigrate/issues).
 
 ## License
 

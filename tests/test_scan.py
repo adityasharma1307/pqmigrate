@@ -344,7 +344,7 @@ class ScanTests(unittest.TestCase):
         self.write("vendor/unrelated.txt", b"")
         args = [sys.executable, "-m", "pqmigrate.cli"]
         version = subprocess.run([*args, "--version"], capture_output=True, check=True)
-        self.assertIn(b"0.1.1", version.stdout)
+        self.assertIn(b"0.1.2", version.stdout)
         target = self.root / "target"
         args.extend(["scan", str(target), "--exclude", "nested/**", "--exclude", "vendor/**"])
         medium = subprocess.run(
