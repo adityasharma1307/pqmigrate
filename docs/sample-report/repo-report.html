@@ -31,7 +31,7 @@ ol li{margin:.35rem 0}</style></head><body>
 </ul>
 <h2>Top fixes</h2><ol>
 <li><span class="sev-high">high</span> Harvest now, decrypt later: X25519 <span class="muted">(1 finding in 1 file)</span><br>For data that must stay confidential long term, move to a protocol and library with standardized ML-KEM key establishment.</li>
-<li><span class="sev-info">info</span> No lane: SHA-256 <span class="muted">(4 findings in 3 files)</span><br>No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512).</li>
+<li><span class="sev-info">info</span> No lane: SHA-256 <span class="muted">(4 findings in 3 files)</span><br>No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2.</li>
 </ol>
 <h2>Product code (5)</h2>
 <table><thead><tr><th>Severity</th><th>Lane</th><th>Algorithm</th><th>Location</th><th>Status</th><th>Rule</th></tr></thead><tbody>
@@ -95,11 +95,9 @@ ol li{margin:.35rem 0}</style></head><body>
 <li class="path">.git</li>
 </ul>
 <h2>Sources</h2><ul>
-<li>cnsa-2.0: <a href="https://www.nsa.gov/Press-Room/Digital-Media-Center/Document-Gallery/igphoto/2003071836/">CNSA 2.0 FAQ, version 2.2</a> (2026-10)</li>
 <li>nist-fips-203: <a href="https://csrc.nist.gov/pubs/fips/203/final">NIST FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard</a> (2024-08-13)</li>
 <li>nist-fips-204: <a href="https://csrc.nist.gov/pubs/fips/204/final">NIST FIPS 204: Module-Lattice-Based Digital Signature Standard</a> (2024-08-13)</li>
 <li>nist-fips-205: <a href="https://csrc.nist.gov/pubs/fips/205/final">NIST FIPS 205: Stateless Hash-Based Digital Signature Standard</a> (2024-08-13)</li>
 <li>nist-ir-8547: <a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547: Transition to Post-Quantum Cryptography Standards</a> (2026-10-27)</li>
-<li>nsa-cnsa-2.0-advisory: <a href="https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF">Announcing the Commercial National Security Algorithm Suite 2.0</a> (2022-09-07)</li>
 </ul>
 </body></html>

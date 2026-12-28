@@ -113,19 +113,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -182,19 +174,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -321,19 +305,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -390,19 +366,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -965,19 +933,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -1254,19 +1214,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -1617,19 +1569,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -2200,19 +2144,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -2488,19 +2424,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -2557,19 +2485,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -2772,19 +2692,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },
@@ -2841,19 +2753,11 @@
         },
         {
           "name": "pqmigrate:fix",
-          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2."
         },
         {
           "name": "pqmigrate:source_id",
           "value": "nist-ir-8547"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "cnsa-2.0"
-        },
-        {
-          "name": "pqmigrate:source_id",
-          "value": "nsa-cnsa-2.0-advisory"
         }
       ]
     },

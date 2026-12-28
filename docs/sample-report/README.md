@@ -10,9 +10,9 @@ reports contain no key material, certificate subjects, or source snippets.
 | [`sample.cdx.json`](sample.cdx.json) | `pqmigrate scan . --format cbom -o docs/sample-report/sample.cdx.json` |
 | [`remediation-plan.txt`](remediation-plan.txt) | `pqmigrate plan .` |
 
-GitHub shows the HTML file as source. Download `repo-report.html` and open it in
-a browser to see the formatted report. `sample.cdx.json` is a CycloneDX 1.6 CBOM
-and can be read on GitHub.
+The rendered HTML report is at
+[adityasharma1307.github.io/pqmigrate](https://adityasharma1307.github.io/pqmigrate/).
+`sample.cdx.json` is a CycloneDX 1.6 CBOM and can be read on GitHub.
 
 ## What the scan found
 

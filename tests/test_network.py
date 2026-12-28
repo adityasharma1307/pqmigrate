@@ -306,7 +306,7 @@ class LoopbackAuditTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.cert, self.key, self.der = _write_cert(self.root)
         self.servers: list[_TcpServer] = []
         self.addCleanup(self._close)
