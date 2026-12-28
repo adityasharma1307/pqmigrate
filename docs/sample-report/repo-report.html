@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pqmigrate report</title>
+<style>body{font:15px/1.45 system-ui,sans-serif;margin:2rem auto;max-width:72rem;padding:0 1rem;color:#111}
+h1{font-size:1.4rem;margin:0 0 .25rem}h2{font-size:1.1rem;margin:1.8rem 0 .5rem}
+.muted{color:#555}.cards{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
+.card{border:1px solid #ccc;border-radius:6px;padding:.6rem .9rem;min-width:11rem}
+.card b{display:block;font-size:1.6rem}.hndl{border-color:#b00020}.forge{border-color:#b26a00}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border-bottom:1px solid #ddd;padding:.3rem .4rem;text-align:left;vertical-align:top}
+td.path{font-family:ui-monospace,monospace;word-break:break-all}
+.sev-high{color:#b00020;font-weight:600}.sev-medium{color:#b26a00;font-weight:600}
+ol li{margin:.35rem 0}</style></head><body>
+<h1>pqmigrate report</h1>
+<p class="muted">Scanned 128 files, skipped 1. 42 findings. pqmigrate 0.1.1. Rule-based: it will miss things.</p>
+<div class="cards">
+<div class="card hndl"><b>1</b>Harvest now, decrypt later</div>
+<div class="card forge"><b>13</b>Forge later</div>
+<div class="card "><b>28</b>No lane</div>
+<div class="card "><b>0</b>Post-quantum or hybrid uses</div>
+<div class="card "><b>5</b>In product code</div>
+<div class="card "><b>37</b>In tests and fixtures</div>
+<div class="card "><b>1</b>Files skipped</div>
+</div>
+<h2>Lanes</h2><ul>
+<li><b>Harvest now, decrypt later</b>: 1 (key exchange and encryption; recorded traffic is at risk now)</li>
+<li><b>Forge later</b>: 13 (signatures and certificates; move long-lived trust roots first)</li>
+<li><b>No lane</b>: 28 (inventory, symmetric primitives, and post-quantum use)</li>
+</ul>
+<h2>Top fixes</h2><ol>
+<li><span class="sev-high">high</span> Harvest now, decrypt later: X25519 <span class="muted">(1 finding in 1 file)</span><br>For data that must stay confidential long term, move to a protocol and library with standardized ML-KEM key establishment.</li>
+<li><span class="sev-info">info</span> No lane: SHA-256 <span class="muted">(4 findings in 3 files)</span><br>No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512).</li>
+</ol>
+<h2>Product code (5)</h2>
+<table><thead><tr><th>Severity</th><th>Lane</th><th>Algorithm</th><th>Location</th><th>Status</th><th>Rule</th></tr></thead><tbody>
+<tr><td class="sev-high">high</td><td>Harvest now, decrypt later</td><td>X25519</td><td class="path">src/pqmigrate/network/tls.py:142</td><td>broken by shor</td><td>source.x25519</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">src/pqmigrate/ingest.py:236</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">src/pqmigrate/ingest.py:344</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">src/pqmigrate/rules/__init__.py:65</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">src/pqmigrate/scan/refine.py:21</td><td>weakened by grover</td><td>source.sha256</td></tr>
+</tbody></table>
+<details><summary><h2 style="display:inline">Tests and fixtures (37)</h2></summary>
+<table><thead><tr><th>Severity</th><th>Lane</th><th>Algorithm</th><th>Location</th><th>Status</th><th>Rule</th></tr></thead><tbody>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/fixtures/signatures/app-ed25519.tar.gz.sig</td><td>broken by shor</td><td>artefact.ed25519.signature</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>RSA</td><td class="path">tests/fixtures/signatures/app-rsa.tar.gz.asc</td><td>broken by shor</td><td>artefact.rsa.signature</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>ECDSA</td><td class="path">tests/fixtures/signatures/app-ssh-ecdsa.tar.gz.sig</td><td>broken by shor</td><td>artefact.ecdsa.signature</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/fixtures/signatures/app-ssh-ed25519.tar.gz.sig</td><td>broken by shor</td><td>artefact.ed25519.signature</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>RSA</td><td class="path">tests/fixtures/signatures/app-ssh-rsa.tar.gz.sig</td><td>broken by shor</td><td>artefact.rsa.signature</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>RSA</td><td class="path">tests/test_cbom_roundtrip.py:35</td><td>broken by shor</td><td>source.rsa.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_cbom_roundtrip.py:36</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>RSA</td><td class="path">tests/test_corpus.py:23</td><td>broken by shor</td><td>source.rsa.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_corpus.py:24</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_corpus.py:25</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>RSA</td><td class="path">tests/test_edge_review.py:28</td><td>broken by shor</td><td>source.rsa.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_edge_review.py:70</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>RSA</td><td class="path">tests/test_edge_review.py:223</td><td>broken by shor</td><td>source.rsa.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_edge_review.py:231</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_edge_review2.py:64</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_edge_review2.py:107</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_edge_review2.py:108</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_edge_review2.py:459</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_edge_review2.py:460</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_edge_review2.py:545</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_edge_review3.py:63</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_edge_review3.py:84</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_edge_review4.py:33</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>RSA</td><td class="path">tests/test_network.py:82</td><td>broken by shor</td><td>source.rsa.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>RSA</td><td class="path">tests/test_reports.py:56</td><td>broken by shor</td><td>source.rsa.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_reports.py:57</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>No lane</td><td>EC</td><td class="path">tests/test_signatures.py:87</td><td>broken by shor</td><td>source.ec.key</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>ECDSA</td><td class="path">tests/test_signatures.py:88</td><td>broken by shor</td><td>source.ecdsa</td></tr>
+<tr><td class="sev-medium">medium</td><td>Forge later</td><td>Ed25519</td><td class="path">tests/test_signatures.py:101</td><td>broken by shor</td><td>source.ed25519</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_cbom_roundtrip.py:46</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_corpus.py:41</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_edge_review2.py:37</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_edge_review3.py:73</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_network.py:92</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_plan.py:30</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_reports.py:67</td><td>weakened by grover</td><td>source.sha256</td></tr>
+<tr><td class="sev-info">info</td><td>No lane</td><td>SHA-256</td><td class="path">tests/test_signatures.py:32</td><td>weakened by grover</td><td>source.sha256</td></tr>
+</tbody></table>
+</details>
+<h2>Skipped files (1)</h2>
+<table><tbody>
+<tr><td>ignored path</td><td>1</td></tr>
+</tbody></table>
+<table><thead><tr><th>Path</th><th>Reason</th><th>Gate</th></tr></thead><tbody>
+<tr><td class="path">.git</td><td>ignored path</td><td>policy skip</td></tr>
+</tbody></table>
+<h2>Not looked inside</h2>
+<p>Not looked inside: 1 ignored directory (.git); this does not fail --fail-on (--format json lists them).</p>
+<ul>
+<li class="path">.git</li>
+</ul>
+<h2>Sources</h2><ul>
+<li>cnsa-2.0: <a href="https://www.nsa.gov/Press-Room/Digital-Media-Center/Document-Gallery/igphoto/2003071836/">CNSA 2.0 FAQ, version 2.2</a> (2026-10)</li>
+<li>nist-fips-203: <a href="https://csrc.nist.gov/pubs/fips/203/final">NIST FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard</a> (2024-08-13)</li>
+<li>nist-fips-204: <a href="https://csrc.nist.gov/pubs/fips/204/final">NIST FIPS 204: Module-Lattice-Based Digital Signature Standard</a> (2024-08-13)</li>
+<li>nist-fips-205: <a href="https://csrc.nist.gov/pubs/fips/205/final">NIST FIPS 205: Stateless Hash-Based Digital Signature Standard</a> (2024-08-13)</li>
+<li>nist-ir-8547: <a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547: Transition to Post-Quantum Cryptography Standards</a> (2026-10-27)</li>
+<li>nsa-cnsa-2.0-advisory: <a href="https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF">Announcing the Commercial National Security Algorithm Suite 2.0</a> (2022-09-07)</li>
+</ul>
+</body></html>

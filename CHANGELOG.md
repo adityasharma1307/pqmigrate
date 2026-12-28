@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.2] - 2026-12-28
+
+- Sample scan of this repository is published in `docs/sample-report/`: HTML
+  report, CycloneDX CBOM, and remediation plan from pqmigrate 0.1.1.
+- README GitHub Action pin updated to v0.1.1
+  (`21c029b07ecbd9d13bcf50ea74631de86c9b1a82`).
+- PyPI description, keywords and project URLs now cover CBOM/SARIF inventory
+  and the opt-in TLS/SSH auditor, and link the sample report.
+
 ## [0.1.1] - 2026-12-26
 
 - `pqmigrate audit-network` audits listed TLS and SSH endpoints. It is opt-in

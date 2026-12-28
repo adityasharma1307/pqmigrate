@@ -1,0 +1,3082 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "pqmigrate",
+          "version": "0.1.1"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "pqmigrate:scanned_files",
+        "value": "128"
+      },
+      {
+        "name": "pqmigrate:skipped",
+        "value": "1"
+      },
+      {
+        "name": "pqmigrate:coverage_gaps",
+        "value": "0"
+      },
+      {
+        "name": "pqmigrate:skipped:ignored_path",
+        "value": "1"
+      },
+      {
+        "name": "pqmigrate:skipped-path",
+        "value": ".git (ignored_path)"
+      },
+      {
+        "name": "pqmigrate:skipped_paths_not_listed",
+        "value": "0"
+      },
+      {
+        "name": "pqmigrate:downgraded_in_tests",
+        "value": "0"
+      },
+      {
+        "name": "pqmigrate:findings_not_shown",
+        "value": "0"
+      },
+      {
+        "name": "pqmigrate:ignored_directories",
+        "value": "1"
+      },
+      {
+        "name": "pqmigrate:archives_not_unpacked",
+        "value": "0"
+      },
+      {
+        "name": "pqmigrate:archives_not_listed",
+        "value": "0"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:828a11642141a5c58ba7219b6784f8b129b9036c6dc3dd27c01b79ca92da8629",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/pqmigrate/ingest.py",
+            "line": 236
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "828a11642141a5c58ba7219b6784f8b129b9036c6dc3dd27c01b79ca92da8629"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "product"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:ab307560df7a7223f9b3997df1d1b73646627dcfa0855b55242c1a3662191579",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/pqmigrate/ingest.py",
+            "line": 344
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "ab307560df7a7223f9b3997df1d1b73646627dcfa0855b55242c1a3662191579"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "product"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:f955a457c9d9bea7a0fcec7023ba182a2b8499616a07a10c4c221c05f730c3f7",
+      "name": "X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/pqmigrate/network/tls.py",
+            "line": 142
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "f955a457c9d9bea7a0fcec7023ba182a2b8499616a07a10c4c221c05f730c3f7"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.x25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "kex"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "product"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "harvest_now_decrypt_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "For data that must stay confidential long term, move to a protocol and library with standardized ML-KEM key establishment."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:d7460570c20189f65d1151b8528d7dd1c9f0d5c38b3b18179502b57f5fe7e9ff",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/pqmigrate/rules/__init__.py",
+            "line": 65
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "d7460570c20189f65d1151b8528d7dd1c9f0d5c38b3b18179502b57f5fe7e9ff"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "product"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:1d00a9dbb5785401bc013a1a56972a1886841a00b3c5d26d61e54bf2e948c188",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/pqmigrate/scan/refine.py",
+            "line": 21
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "1d00a9dbb5785401bc013a1a56972a1886841a00b3c5d26d61e54bf2e948c188"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "product"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:3c6a66723dda7b59dbd5aba864c58291f0fc15e1dd57c52de86e3f230f5779e7",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/fixtures/signatures/app-ed25519.tar.gz.sig"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "3c6a66723dda7b59dbd5aba864c58291f0fc15e1dd57c52de86e3f230f5779e7"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "artefact.ed25519.signature"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "signature_file"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "fixture"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:3736cf09b087204f0912d376d2a56127068d880ce9bfc60a2b39870c70f8c116",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/fixtures/signatures/app-rsa.tar.gz.asc"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "3736cf09b087204f0912d376d2a56127068d880ce9bfc60a2b39870c70f8c116"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "artefact.rsa.signature"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "signature_file"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "fixture"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:1d235ef1719dedfe7346419239885ed46ffb79392f89a2177c57646548f04562",
+      "name": "ECDSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/fixtures/signatures/app-ssh-ecdsa.tar.gz.sig"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "1d235ef1719dedfe7346419239885ed46ffb79392f89a2177c57646548f04562"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "artefact.ecdsa.signature"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "signature_file"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "fixture"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:94025f4140718f96692947bff9cfcf693dfeb28f63b4e7c2884e406f70b1b84e",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/fixtures/signatures/app-ssh-ed25519.tar.gz.sig"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "94025f4140718f96692947bff9cfcf693dfeb28f63b4e7c2884e406f70b1b84e"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "artefact.ed25519.signature"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "signature_file"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "fixture"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:589e4ade475bfd2db8ade37d79478ad7f65dbfb699494f9c4d79767579985edd",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/fixtures/signatures/app-ssh-rsa.tar.gz.sig"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "589e4ade475bfd2db8ade37d79478ad7f65dbfb699494f9c4d79767579985edd"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "artefact.rsa.signature"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "signature_file"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "fixture"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:d91f3b4bd4cb347111d48afdd28d2a15dc4d90281e1ae23dbd73842593f6c1ff",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_cbom_roundtrip.py",
+            "line": 35
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "d91f3b4bd4cb347111d48afdd28d2a15dc4d90281e1ae23dbd73842593f6c1ff"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.rsa.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:dbd5bace43b2bd8d8531fd4d8f0f4adc7a10439282b4402326b844c2f70542df",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_cbom_roundtrip.py",
+            "line": 36
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "dbd5bace43b2bd8d8531fd4d8f0f4adc7a10439282b4402326b844c2f70542df"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:fbca0c7a399cf85a63b8791c86ba89a52da6d1a860c722c300140ec73cffce84",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_cbom_roundtrip.py",
+            "line": 46
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "fbca0c7a399cf85a63b8791c86ba89a52da6d1a860c722c300140ec73cffce84"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:5fcaaaa91cb7e1c1a748ca6e0ad8623307d82876bd061759b35c9d3d2acc9912",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_corpus.py",
+            "line": 23
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "5fcaaaa91cb7e1c1a748ca6e0ad8623307d82876bd061759b35c9d3d2acc9912"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.rsa.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:df0939c12bd75f625dc96400b305090dad97e6fc13007d5efc3cb575534959ac",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_corpus.py",
+            "line": 24
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "df0939c12bd75f625dc96400b305090dad97e6fc13007d5efc3cb575534959ac"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:c92865e6aea468eb0e0dc8754db6b5e858d2abd0f1070ff3beaf70a89654cb21",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_corpus.py",
+            "line": 25
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "c92865e6aea468eb0e0dc8754db6b5e858d2abd0f1070ff3beaf70a89654cb21"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:19ef0606b249f580891c287e1e41fe0f587e0e10597937591195349f4abf3fad",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_corpus.py",
+            "line": 41
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "19ef0606b249f580891c287e1e41fe0f587e0e10597937591195349f4abf3fad"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:2c9ccc1feafc11d891d4d7a9955adb5f8482b3aaaf989c7f094b86cd20b3ff04",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review.py",
+            "line": 28
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "2c9ccc1feafc11d891d4d7a9955adb5f8482b3aaaf989c7f094b86cd20b3ff04"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.rsa.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:83ef752e27224e23e328b4b9fc83bceef19c5861cd2d82bda9a6aaeecdb63839",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review.py",
+            "line": 70
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "83ef752e27224e23e328b4b9fc83bceef19c5861cd2d82bda9a6aaeecdb63839"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:3349b68adcfda66a0031f282dd63b46e6fa1de81dcec31e47e192c272844753b",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review.py",
+            "line": 223
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "3349b68adcfda66a0031f282dd63b46e6fa1de81dcec31e47e192c272844753b"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.rsa.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:b38496d11b3363c5a738570569a2ba69888575a5e8e98e9c3ca4b4f960788489",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review.py",
+            "line": 231
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "b38496d11b3363c5a738570569a2ba69888575a5e8e98e9c3ca4b4f960788489"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:1664bf2e97ac1a189c6b0701089f6554367a3376c9fe540dde75577d07b4e3c2",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 37
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "1664bf2e97ac1a189c6b0701089f6554367a3376c9fe540dde75577d07b4e3c2"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:f924303a1d701b455b4da66c2ec05beacaeab9165e6cfdcb73192146ca2051b5",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 64
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "f924303a1d701b455b4da66c2ec05beacaeab9165e6cfdcb73192146ca2051b5"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:6d97af36e5768a3be45bd4315a027d84975b350e0113daf9ba8afe093a33dfa7",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 107
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "6d97af36e5768a3be45bd4315a027d84975b350e0113daf9ba8afe093a33dfa7"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:b74540301be6c7b95432bbee95fad8422aec4069db7089d7fb67af34b0d0e210",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 108
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "b74540301be6c7b95432bbee95fad8422aec4069db7089d7fb67af34b0d0e210"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:7180071ef022ddad4812473eb2ee458bd49eb2e930edf49bcb2c98534aada89e",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 459
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "7180071ef022ddad4812473eb2ee458bd49eb2e930edf49bcb2c98534aada89e"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:8d6b02f5e957fb9382bd515a87eff38d5bc7f4b46a5dcf08b93a1cc0f6e96a41",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 460
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "8d6b02f5e957fb9382bd515a87eff38d5bc7f4b46a5dcf08b93a1cc0f6e96a41"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:af7d6fce352dd68d8247ebf8ec4c2014d141e4aed0345becccff10d6aa97cf30",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review2.py",
+            "line": 545
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "af7d6fce352dd68d8247ebf8ec4c2014d141e4aed0345becccff10d6aa97cf30"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:b31e0205ad24030b2ec7682531f91c9cfb33cacf03485dd40b4df34fc5c4047e",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review3.py",
+            "line": 63
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "b31e0205ad24030b2ec7682531f91c9cfb33cacf03485dd40b4df34fc5c4047e"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:230c1b5cb8e0aac5d22f6ecb55e80a564b3772a4b09aea8a29f9408cb8f574ee",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review3.py",
+            "line": 73
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "230c1b5cb8e0aac5d22f6ecb55e80a564b3772a4b09aea8a29f9408cb8f574ee"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:367479fff6ee8cecd48ae1fb676d52115453e76b1098b5570a4f193e1edf9cae",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review3.py",
+            "line": 84
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "367479fff6ee8cecd48ae1fb676d52115453e76b1098b5570a4f193e1edf9cae"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:d43ef125e0f93812021d1840502a5e69e64ff4342afb86b6cd9c4d743016b975",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_edge_review4.py",
+            "line": 33
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "d43ef125e0f93812021d1840502a5e69e64ff4342afb86b6cd9c4d743016b975"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:f48497456ee8b19b6d31df6c1a51c3837baaf49d47f027a72bc84be3466dd5d7",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_network.py",
+            "line": 82
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "f48497456ee8b19b6d31df6c1a51c3837baaf49d47f027a72bc84be3466dd5d7"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.rsa.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:16ffdfb72629982061cbaebf4e386acce5705cb3dc31eee24b20500ac3016db3",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_network.py",
+            "line": 92
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "16ffdfb72629982061cbaebf4e386acce5705cb3dc31eee24b20500ac3016db3"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:eb65bcc93d140abbed347a782645a6439514482f64b4ad8435e17add31d2e126",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_plan.py",
+            "line": 30
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "eb65bcc93d140abbed347a782645a6439514482f64b4ad8435e17add31d2e126"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:07380be96cb006cfa918e5265d8de10d93c0fc146e91b2d1d04c6cfcc2b37a80",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_reports.py",
+            "line": 56
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "07380be96cb006cfa918e5265d8de10d93c0fc146e91b2d1d04c6cfcc2b37a80"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.rsa.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:c50ff89c3dafd5e755292fa3d620be79941246ab3df86abe6db3e35063319d0c",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_reports.py",
+            "line": 57
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "c50ff89c3dafd5e755292fa3d620be79941246ab3df86abe6db3e35063319d0c"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:f64c8453c66186bf8a7d85d0c4c6e7e8151db1d6b110b5024afa78f41252174a",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_reports.py",
+            "line": 67
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "f64c8453c66186bf8a7d85d0c4c6e7e8151db1d6b110b5024afa78f41252174a"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:3777894de0c55be07d316be8ee9f69b14d5212a2294034224278f3067c20f4b4",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_signatures.py",
+            "line": 32
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "3777894de0c55be07d316be8ee9f69b14d5212a2294034224278f3067c20f4b4"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.sha256"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "hash"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "info"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "weakened_by_grover"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "No action needed for 128-bit+ pre-image/collision use; NIST sees no need to move off SHA-2 (CNSA 2.0 profiles use SHA-384 or SHA-512)."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "cnsa-2.0"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nsa-cnsa-2.0-advisory"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:6341f4ba859bfc2531ba8beaea8366e9bf4a1719cd14bf23de55b430129a7fef",
+      "name": "EC",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "key"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_signatures.py",
+            "line": 87
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "6341f4ba859bfc2531ba8beaea8366e9bf4a1719cd14bf23de55b430129a7fef"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ec.key"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "key"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Identify how this key is used. Use ML-KEM for key establishment or ML-DSA or SLH-DSA for signatures."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-203"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:a5cc796002437a6da85ed13fc4f543358206fe461076579e8bed126d60140a64",
+      "name": "ECDSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_signatures.py",
+            "line": 88
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "a5cc796002437a6da85ed13fc4f543358206fe461076579e8bed126d60140a64"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ecdsa"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "pqmigrate:finding:5325aa57b76a1db8412faede34784144fa99961482ed497598d6d0bbf965e811",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/test_signatures.py",
+            "line": 101
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqmigrate:id",
+          "value": "5325aa57b76a1db8412faede34784144fa99961482ed497598d6d0bbf965e811"
+        },
+        {
+          "name": "pqmigrate:rule_id",
+          "value": "source.ed25519"
+        },
+        {
+          "name": "pqmigrate:family",
+          "value": "signature"
+        },
+        {
+          "name": "pqmigrate:severity",
+          "value": "medium"
+        },
+        {
+          "name": "pqmigrate:quantum_status",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqmigrate:confidence",
+          "value": "high"
+        },
+        {
+          "name": "pqmigrate:evidence_kind",
+          "value": "source"
+        },
+        {
+          "name": "pqmigrate:path_kind",
+          "value": "test"
+        },
+        {
+          "name": "pqmigrate:lane",
+          "value": "forge_later"
+        },
+        {
+          "name": "pqmigrate:fix",
+          "value": "Check that the signing and verification tools both support ML-DSA or SLH-DSA. Inventory long-lived trust roots first."
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-ir-8547"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-204"
+        },
+        {
+          "name": "pqmigrate:source_id",
+          "value": "nist-fips-205"
+        }
+      ]
+    }
+  ]
+}
