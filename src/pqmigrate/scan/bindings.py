@@ -250,6 +250,31 @@ def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
     return scopes
 
 
+_GO_PACKAGE_NAMES = {
+    "github.com/golang-jwt/jwt": "jwt",
+    "github.com/golang-jwt/jwt/v4": "jwt",
+    "github.com/golang-jwt/jwt/v5": "jwt",
+    "github.com/dgrijalva/jwt-go": "jwt",
+    "github.com/go-jose/go-jose/v3": "jose",
+    "github.com/go-jose/go-jose/v4": "jose",
+    "gopkg.in/go-jose/go-jose.v2": "jose",
+    "gopkg.in/square/go-jose.v2": "jose",
+    "golang.org/x/crypto/curve25519": "curve25519",
+    "golang.org/x/crypto/ed25519": "ed25519",
+}
+
+
+def _go_package_name(module: str) -> str:
+    if module in _GO_PACKAGE_NAMES:
+        return _GO_PACKAGE_NAMES[module]
+    last = module.rsplit("/", 1)[-1]
+    if last.startswith("v") and last[1:].isdigit() and "/" in module:
+        parent = module.rsplit("/", 2)
+        if len(parent) >= 2:
+            return parent[-2]
+    return last
+
+
 def go_bindings(tokens: list[Token]) -> dict[str, str]:
     names: dict[str, str] = {}
     shadowed: set[str] = set()
@@ -266,7 +291,7 @@ def go_bindings(tokens: list[Token]) -> dict[str, str]:
                 if index >= len(tokens) or (module := tokens[index].literal) is None:
                     break
                 if alias not in {".", "_"}:
-                    _bind(names, alias or module.rsplit("/", 1)[-1], module)
+                    _bind(names, alias or _go_package_name(module), module)
                 index += 1
                 if not grouped:
                     break
@@ -287,7 +312,7 @@ def go_bindings(tokens: list[Token]) -> dict[str, str]:
 
 def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[str, str]:
     names: dict[str, str] = {}
-    classes = {symbol.rsplit(".", 1)[0] for symbol in symbols}
+    classes = {symbol.rsplit(".", 1)[0] for symbol in symbols if "." in symbol}
     declared = set()
     for i, token in enumerate(tokens[:-1]):
         if token.text in {"class", "interface", "record", "enum"} and tokens[i + 1].kind == "name":
@@ -304,6 +329,8 @@ def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[
             _bind(names, target.rsplit(".", 1)[-1], target)
         elif end + 1 < len(tokens) and tokens[end].text == "." and tokens[end + 1].text == "*":
             for candidate in symbols if static else classes:
+                if "." not in candidate:
+                    continue
                 parent, name = candidate.rsplit(".", 1)
                 if parent == target:
                     _bind(names, name, candidate)

@@ -291,6 +291,69 @@ positive:
       import java.security.Signature;
       class Example { Object sig() throws Exception { return Signature.getInstance("SLH-DSA-SHA2-128s", "BC"); } }
     findings: [{rule_id: source.slh-dsa, line: 2}]
+  - id: java-unknown-algorithm
+    path: Example.java
+    content: |
+      import java.security.Signature;
+      class Example { Object sig() throws Exception { return Signature.getInstance("undocumented-ECDSA"); } }
+    findings: [{rule_id: source.unresolved.signature, line: 2}]
+  - id: java-constant-ecdh
+    path: Agreement.java
+    content: |
+      import javax.crypto.KeyAgreement;
+      class Agreement {
+          final String algorithm = "ECDH";
+          Object kex() throws Exception { return KeyAgreement.getInstance(algorithm, "BC"); }
+      }
+    findings: [{rule_id: source.ecdh, line: 4}]
+  - id: java-spring-default-x25519
+    path: Keys.java
+    content: |
+      import java.security.KeyPairGenerator;
+      class Keys {
+          @Value("${keys.algorithm:X25519}")
+          String algorithm;
+          Object key() throws Exception { return KeyPairGenerator.getInstance(algorithm, "BC"); }
+      }
+    findings: [{rule_id: source.x25519, line: 5}]
+  - id: java-curve25519-default
+    path: Curve.java
+    content: |
+      import org.bouncycastle.crypto.ec.CustomNamedCurves;
+      class Curve {
+          @Value("${keys.curve:Curve25519}")
+          String curve;
+          Object params() { return CustomNamedCurves.getByName(curve); }
+      }
+    findings: [{rule_id: source.x25519, line: 5}]
+  - id: java-unresolved-parameter
+    path: Factory.java
+    content: |
+      import javax.crypto.KeyAgreement;
+      class Factory {
+          Object kex(String algorithm) throws Exception { return KeyAgreement.getInstance(algorithm); }
+      }
+    findings: [{rule_id: source.unresolved.agreement, line: 3}]
+  - id: java-jjwt-rs256
+    path: Token.java
+    content: |
+      import io.jsonwebtoken.SignatureAlgorithm;
+      class Token { Object alg = SignatureAlgorithm.RS256; }
+    findings: [{rule_id: source.rsa.signature, line: 2}]
+  - id: go-jwt-rs256
+    path: token.go
+    content: |
+      package release
+      import "github.com/golang-jwt/jwt/v5"
+      func method() { _ = jwt.SigningMethodRS256 }
+    findings: [{rule_id: source.rsa.signature, line: 3}]
+  - id: go-tls-x25519
+    path: tls.go
+    content: |
+      package release
+      import "crypto/tls"
+      var cfg = tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}
+    findings: [{rule_id: source.ecdh, line: 3}, {rule_id: source.x25519, line: 3}]
   - id: pem-rsa-private
     path: private.pem
     asset: rsa_private
@@ -610,12 +673,6 @@ benign:
               """;
       }
     findings: []
-  - id: java-unknown-algorithm
-    path: Example.java
-    content: |
-      import java.security.Signature;
-      class Example { Object sig() throws Exception { return Signature.getInstance("undocumented-ECDSA"); } }
-    findings: []
   - id: malformed-pem
     path: malformed.pem
     content: |
@@ -744,6 +801,25 @@ benign:
     content: |
       enum Kind { RSA, EC, DSA }
       class Use { Kind k = Kind.RSA; }
+    findings: []
+  - id: java-comment-constant
+    path: Notes.java
+    content: |
+      class Notes {
+          // final String algorithm = "ECDH";
+          String algorithm = "not-a-crypto-call";
+      }
+    findings: []
+  - id: java-unrelated-string-rs256
+    path: Log.java
+    content: |
+      class Log { String label = "RS256"; void info() { System.out.println("ES256"); } }
+    findings: []
+  - id: go-unrelated-rs256-string
+    path: docs.go
+    content: |
+      package docs
+      var help = "jwt.SigningMethodRS256 is not used here"
     findings: []
   - id: c-macro-named-rsa
     path: example.c

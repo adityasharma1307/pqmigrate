@@ -59,6 +59,7 @@ def _properties(item: Finding) -> list[dict[str, str]]:
         "certificate_signature_algorithm": item.certificate_signature_algorithm,
         "key_size_bits": None if item.key_size_bits is None else str(item.key_size_bits),
         "expires_at": item.expires_at,
+        "certificate_role": item.certificate_role,
     }
     properties = [
         {"name": f"pqmigrate:{key}", "value": value}

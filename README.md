@@ -108,8 +108,18 @@ or `ssh://host:port`. Bare hosts use TLS on port 443, or SSH on port 22 with
 
 TLS audits read the negotiated version, cipher suite and named group from a
 ClientHello/ServerHello probe, including hybrid groups such as `X25519MLKEM768`.
+The probe offers a hybrid key share, so a server that prefers that group can
+select it without HelloRetryRequest. If TLS 1.3 still negotiates a classical
+group, one extra handshake offers only hybrid groups. A server that accepts that
+handshake is reported as hybrid-capable, not as classical-only. JSON output lists
+each endpoint's negotiated group, hybrid support, hostname match and connection
+count. A TLS endpoint uses two connections (probe and certificate fetch), or
+three when the extra hybrid-support probe runs. SSH uses one.
+
 They also read the public certificate chain: key algorithm, size, signature
-algorithm and expiry. Subjects and key material are not written to the report.
+algorithm and expiry. The leaf certificate is labelled separately from the rest
+of the chain. Hostname match is informational and does not print certificate
+names. Subjects and key material are not written to the report.
 SSH audits read the banner and `SSH_MSG_KEXINIT` and stop. Classical key exchange
 is Lane 2 (harvest now, decrypt later). Classical certificates and SSH host keys
 are Lane 1 (forge later).
@@ -117,9 +127,18 @@ are Lane 1 (forge later).
 ## What it reads
 
 - Python, JavaScript and TypeScript, Go and Java source: calls to documented
-  crypto APIs, including ML-KEM, ML-DSA, SLH-DSA and hybrid use.
+  crypto APIs, including ML-KEM, ML-DSA, SLH-DSA and hybrid use. Java, Go, Rust
+  and C/C++ also resolve simple in-file constants and defaults, JWT algorithm
+  identifiers used with a crypto API, and TLS group settings. A key-agreement,
+  signature or key-generation call whose algorithm cannot be resolved is reported
+  as unresolved and needs review.
 - Rust (`use` of a known crypto crate) and C and C++ (files that include a
-  crypto header). These two are token-level matchers.
+  crypto header, or that use OpenSSL-style types such as `EVP_PKEY` or `SSL_CTX`
+  through a project wrapper). These two are token-level matchers. Covers common
+  library APIs such as JCA/JCE, BouncyCastle, jjwt, Nimbus, Spring JWT
+  algorithms, Go `crypto/*` and `crypto/tls` groups, golang-jwt, go-jose, ring,
+  aws-lc-rs, rustls, dalek crates, jsonwebtoken, OpenSSL, wolfSSL, mbedTLS,
+  libsodium, libgcrypt and Crypto++.
 - PEM, DER and OpenSSH keys and certificates: algorithm, key size, expiry and
   issuer signature algorithm. An encrypted private key is reported as a key whose
   algorithm could not be read.
@@ -246,11 +265,11 @@ Known gaps:
 - SSH algorithm names listed in source code (tables of `diffie-hellman-group14-sha256`
   and the like) are not read. Only config files are.
 - Indirect use is missed. A name looked up in a dictionary and loaded later is not
-  found.
-- The rustls group `SECP256R1MLKEM768` is not mapped. Rust `use crate::*` is not
-  followed.
-- Rust and C/C++ matching is by token. C and C++ files that do not include a
-  crypto header are not looked at.
+  found. Constants are resolved only inside one file.
+- Rust `use crate::*` is not followed.
+- Rust and C/C++ matching is by token. C and C++ files that neither include a
+  crypto header nor mention a crypto type such as `EVP_PKEY` are not looked at.
+  A TLS group list passed as a variable is reported as unresolved.
 - ML-KEM `encapsulate` and `decapsulate` are not reported separately from key
   generation.
 - Static key and certificate files under `tests` or `fixtures` folders below the

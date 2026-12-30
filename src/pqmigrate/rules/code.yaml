@@ -5,21 +5,31 @@
   matches:
     rust: [rsa::RsaPrivateKey::new, rsa::RsaPrivateKey::new_with_exp, rsa::RsaPrivateKey::generate, rsa::RsaPrivateKey::generate_from_rng, rsa::PrivateKey::new, rsa::PrivateKey::new_with_exp, rsa::PrivateKey::generate, rsa::PrivateKey::generate_from_rng, openssl::rsa::Rsa::generate, openssl::rsa::Rsa::generate_with_e]
     c:
-      - {symbols: [RSA_generate_key_ex, RSA_generate_key, EVP_RSA_gen, wc_MakeRsaKey, mbedtls_rsa_gen_key]}
+      - {symbols: [RSA_generate_key_ex, RSA_generate_key, EVP_RSA_gen, wc_MakeRsaKey, mbedtls_rsa_gen_key, InvertibleRSAFunction]}
       - {symbols: [EVP_PKEY_CTX_new_id], argument: EVP_PKEY_RSA}
       - {symbols: [{name: EVP_PKEY_CTX_new_from_name, argument_index: 1}, {name: EVP_PKEY_Q_keygen, argument_index: 2}], argument: '(?i:RSA)'}
+      - {symbols: [CryptoPP::InvertibleRSAFunction, CryptoPP::RSA::PrivateKey, CryptoPP::RSA::PublicKey], member: true}
     python: [cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key, Crypto.PublicKey.RSA.generate]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: '(?:rsa|rsa-pss)'}
     go: [crypto/rsa.GenerateKey, crypto/rsa.GenerateMultiPrimeKey]
     java:
       - {symbols: [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:RSA|RSASSA-PSS)'}
+      - {symbols: [org.bouncycastle.crypto.generators.RSAKeyPairGenerator], member: true}
 - id: source.rsa.signature
   algorithm: RSA
   family: signature
   profile: signature
   matches:
-    rust: [rsa::pkcs1v15::SigningKey::new, rsa::pkcs1v15::SigningKey::random, rsa::pkcs1v15::VerifyingKey::new, rsa::Pkcs1v15Sign::new, rsa::pkcs1v15::Pkcs1v15Sign::new, rsa::Pss::new, rsa::pss::Pss::new]
+    rust:
+      - rsa::pkcs1v15::SigningKey::new
+      - rsa::pkcs1v15::SigningKey::random
+      - rsa::pkcs1v15::VerifyingKey::new
+      - rsa::Pkcs1v15Sign::new
+      - rsa::pkcs1v15::Pkcs1v15Sign::new
+      - rsa::Pss::new
+      - rsa::pss::Pss::new
+      - {symbols: [ring::signature::RSA_PKCS1_SHA256, ring::signature::RSA_PKCS1_SHA384, ring::signature::RSA_PKCS1_SHA512, ring::signature::RSA_PSS_SHA256, ring::signature::RSA_PSS_SHA384, ring::signature::RSA_PSS_SHA512, aws_lc_rs::signature::RSA_PKCS1_SHA256, aws_lc_rs::signature::RSA_PKCS1_SHA384, aws_lc_rs::signature::RSA_PKCS1_SHA512, jsonwebtoken::Algorithm::RS256, jsonwebtoken::Algorithm::RS384, jsonwebtoken::Algorithm::RS512, jsonwebtoken::Algorithm::PS256, jsonwebtoken::Algorithm::PS384, jsonwebtoken::Algorithm::PS512], member: true}
     c: [RSA_sign, RSA_verify, wc_RsaSSL_Sign, wc_RsaSSL_Verify, mbedtls_rsa_pkcs1_sign, mbedtls_rsa_pkcs1_verify]
     python:
       - Crypto.Signature.pkcs1_15.new
@@ -39,9 +49,15 @@
           - webcrypto.subtle.encrypt
           - webcrypto.subtle.decrypt
         argument: '(?i:RSASSA-PKCS1-v1_5|RSA-PSS)'
-    go: [crypto/rsa.SignPKCS1v15, crypto/rsa.VerifyPKCS1v15, crypto/rsa.SignPSS, crypto/rsa.VerifyPSS]
+    go:
+      - crypto/rsa.SignPKCS1v15
+      - crypto/rsa.VerifyPKCS1v15
+      - crypto/rsa.SignPSS
+      - crypto/rsa.VerifyPSS
+      - {symbols: [github.com/golang-jwt/jwt.SigningMethodRS256, github.com/golang-jwt/jwt.SigningMethodRS384, github.com/golang-jwt/jwt.SigningMethodRS512, github.com/golang-jwt/jwt.SigningMethodPS256, github.com/golang-jwt/jwt.SigningMethodPS384, github.com/golang-jwt/jwt.SigningMethodPS512, github.com/golang-jwt/jwt/v4.SigningMethodRS256, github.com/golang-jwt/jwt/v4.SigningMethodRS384, github.com/golang-jwt/jwt/v4.SigningMethodRS512, github.com/golang-jwt/jwt/v5.SigningMethodRS256, github.com/golang-jwt/jwt/v5.SigningMethodRS384, github.com/golang-jwt/jwt/v5.SigningMethodRS512, github.com/golang-jwt/jwt/v5.SigningMethodPS256, github.com/golang-jwt/jwt/v5.SigningMethodPS384, github.com/golang-jwt/jwt/v5.SigningMethodPS512, github.com/dgrijalva/jwt-go.SigningMethodRS256, github.com/go-jose/go-jose/v3.RS256, github.com/go-jose/go-jose/v3.RS384, github.com/go-jose/go-jose/v3.RS512, github.com/go-jose/go-jose/v4.RS256, github.com/go-jose/go-jose/v4.RS384, github.com/go-jose/go-jose/v4.RS512, gopkg.in/go-jose/go-jose.v2.RS256, gopkg.in/square/go-jose.v2.RS256], member: true}
     java:
       - {symbols: &java_signature [java.security.Signature.getInstance], argument: '(?i:(?:MD[25]|SHA(?:1|224|256|384|512|512/224|512/256)|SHA3-(?:224|256|384|512))withRSA|RSASSA-PSS)'}
+      - {symbols: [io.jsonwebtoken.SignatureAlgorithm.RS256, io.jsonwebtoken.SignatureAlgorithm.RS384, io.jsonwebtoken.SignatureAlgorithm.RS512, io.jsonwebtoken.SignatureAlgorithm.PS256, io.jsonwebtoken.SignatureAlgorithm.PS384, io.jsonwebtoken.SignatureAlgorithm.PS512, io.jsonwebtoken.Jwts.SIG.RS256, com.nimbusds.jose.JWSAlgorithm.RS256, com.nimbusds.jose.JWSAlgorithm.RS384, com.nimbusds.jose.JWSAlgorithm.RS512, com.nimbusds.jose.JWSAlgorithm.PS256, com.nimbusds.jose.JWSAlgorithm.PS384, com.nimbusds.jose.JWSAlgorithm.PS512, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS256, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS384, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS512, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.PS256, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.PS384, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.PS512], member: true}
 - id: source.rsa.pkcs1v15
   algorithm: RSA
   family: key
@@ -86,19 +102,42 @@
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ec'}
     java:
       - {symbols: &java_key [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:EC)'}
+      - {symbols: [java.security.spec.ECGenParameterSpec], argument: '(?i:secp256r1|secp384r1|secp521r1)'}
+      - {symbols: [org.bouncycastle.crypto.generators.ECKeyPairGenerator], member: true}
+      - {symbols: [org.bouncycastle.crypto.ec.CustomNamedCurves.getByName], argument: '(?i:secp256r1|secp384r1|secp521r1)'}
 - id: source.ecdsa
   algorithm: ECDSA
   family: signature
   profile: signature
   matches:
-    rust: [p256::ecdsa::SigningKey::random, p256::ecdsa::SigningKey::generate, p256::ecdsa::SigningKey::from_bytes, p256::ecdsa::SigningKey::from_slice, p384::ecdsa::SigningKey::random, p384::ecdsa::SigningKey::generate, p384::ecdsa::SigningKey::from_bytes, p384::ecdsa::SigningKey::from_slice, k256::ecdsa::SigningKey::random, k256::ecdsa::SigningKey::generate, k256::ecdsa::SigningKey::from_bytes, k256::ecdsa::SigningKey::from_slice]
+    rust:
+      - p256::ecdsa::SigningKey::random
+      - p256::ecdsa::SigningKey::generate
+      - p256::ecdsa::SigningKey::from_bytes
+      - p256::ecdsa::SigningKey::from_slice
+      - p384::ecdsa::SigningKey::random
+      - p384::ecdsa::SigningKey::generate
+      - p384::ecdsa::SigningKey::from_bytes
+      - p384::ecdsa::SigningKey::from_slice
+      - k256::ecdsa::SigningKey::random
+      - k256::ecdsa::SigningKey::generate
+      - k256::ecdsa::SigningKey::from_bytes
+      - k256::ecdsa::SigningKey::from_slice
+      - {symbols: [ring::signature::ECDSA_P256_SHA256_ASN1, ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING, ring::signature::ECDSA_P384_SHA384_ASN1, ring::signature::ECDSA_P384_SHA384_ASN1_SIGNING, aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1, aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1_SIGNING, aws_lc_rs::signature::ECDSA_P384_SHA384_ASN1, aws_lc_rs::signature::ECDSA_P384_SHA384_ASN1_SIGNING, jsonwebtoken::Algorithm::ES256, jsonwebtoken::Algorithm::ES384], member: true}
     c: [ECDSA_sign, ECDSA_verify, ECDSA_do_sign, ECDSA_do_verify, wc_ecc_sign_hash, wc_ecc_verify_hash, mbedtls_ecdsa_genkey, mbedtls_ecdsa_sign, mbedtls_ecdsa_write_signature, mbedtls_ecdsa_read_signature]
     python: [cryptography.hazmat.primitives.asymmetric.ec.ECDSA, ecdsa.SigningKey.generate, ecdsa.VerifyingKey.from_string]
     javascript:
       - {symbols: *webcrypto, argument: '(?i:ECDSA)'}
-    go: [crypto/ecdsa.GenerateKey, crypto/ecdsa.Sign, crypto/ecdsa.SignASN1, crypto/ecdsa.Verify, crypto/ecdsa.VerifyASN1]
+    go:
+      - crypto/ecdsa.GenerateKey
+      - crypto/ecdsa.Sign
+      - crypto/ecdsa.SignASN1
+      - crypto/ecdsa.Verify
+      - crypto/ecdsa.VerifyASN1
+      - {symbols: [github.com/golang-jwt/jwt.SigningMethodES256, github.com/golang-jwt/jwt.SigningMethodES384, github.com/golang-jwt/jwt.SigningMethodES512, github.com/golang-jwt/jwt/v4.SigningMethodES256, github.com/golang-jwt/jwt/v4.SigningMethodES384, github.com/golang-jwt/jwt/v4.SigningMethodES512, github.com/golang-jwt/jwt/v5.SigningMethodES256, github.com/golang-jwt/jwt/v5.SigningMethodES384, github.com/golang-jwt/jwt/v5.SigningMethodES512, github.com/go-jose/go-jose/v3.ES256, github.com/go-jose/go-jose/v3.ES384, github.com/go-jose/go-jose/v3.ES512, github.com/go-jose/go-jose/v4.ES256, github.com/go-jose/go-jose/v4.ES384, github.com/go-jose/go-jose/v4.ES512], member: true}
     java:
       - {symbols: *java_signature, argument: '(?i:(?:NONE|SHA(?:1|224|256|384|512)|SHA3-(?:224|256|384|512))withECDSA(?:inP1363Format)?)'}
+      - {symbols: [io.jsonwebtoken.SignatureAlgorithm.ES256, io.jsonwebtoken.SignatureAlgorithm.ES384, io.jsonwebtoken.SignatureAlgorithm.ES512, com.nimbusds.jose.JWSAlgorithm.ES256, com.nimbusds.jose.JWSAlgorithm.ES384, com.nimbusds.jose.JWSAlgorithm.ES512, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.ES256, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.ES384, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.ES512], member: true}
 - id: source.ecdh
   algorithm: ECDH
   family: kex
@@ -106,21 +145,34 @@
   matches:
     rust:
       - {symbols: [p256::ecdh::EphemeralSecret::random, p256::ecdh::diffie_hellman, p384::ecdh::EphemeralSecret::random, p384::ecdh::diffie_hellman, k256::ecdh::EphemeralSecret::random, k256::ecdh::diffie_hellman]}
-      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::SECP256R1, rustls::crypto::ring::kx_group::SECP256R1, rustls::crypto::aws_lc_rs::kx_group::SECP384R1, rustls::crypto::ring::kx_group::SECP384R1], member: true}
-    c: [ECDH_compute_key, wc_ecc_shared_secret, mbedtls_ecdh_gen_public, mbedtls_ecdh_compute_shared]
+      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::SECP256R1, rustls::crypto::ring::kx_group::SECP256R1, rustls::crypto::aws_lc_rs::kx_group::SECP384R1, rustls::crypto::ring::kx_group::SECP384R1, ring::agreement::ECDH_P256, ring::agreement::ECDH_P384, aws_lc_rs::agreement::ECDH_P256, aws_lc_rs::agreement::ECDH_P384], member: true}
+    c:
+      - {symbols: [ECDH_compute_key, wc_ecc_shared_secret, mbedtls_ecdh_gen_public, mbedtls_ecdh_compute_shared]}
+      - {symbols: [SSL_CTX_set1_groups_list, SSL_CTX_set1_curves_list, SSL_set1_groups_list, SSL_set1_curves_list], argument: '(?i:P-256|P-384|P-521|secp256r1|secp384r1|secp521r1)', list_argument: true}
     python: [cryptography.hazmat.primitives.asymmetric.ec.ECDH]
     javascript:
       - node.crypto.createECDH
       - {symbols: *webcrypto, argument: '(?i:ECDH)'}
-    go: [crypto/ecdh.P256, crypto/ecdh.P384, crypto/ecdh.P521]
+    go:
+      - crypto/ecdh.P256
+      - crypto/ecdh.P384
+      - crypto/ecdh.P521
+      - {symbols: [crypto/tls.CurveP256, crypto/tls.CurveP384, crypto/tls.CurveP521], member: true}
     java:
       - {symbols: &java_agreement [javax.crypto.KeyAgreement.getInstance], argument: '(?i:ECDH)'}
+      - {symbols: [org.bouncycastle.crypto.agreement.ECDHBasicAgreement], member: true}
 - id: source.ed25519
   algorithm: Ed25519
   family: signature
   profile: signature
   matches:
-    rust: [ed25519_dalek::SigningKey::generate, ed25519_dalek::SigningKey::from_bytes, ed25519_dalek::SigningKey::from_keypair_bytes, ed25519_dalek::VerifyingKey::from_bytes, openssl::pkey::PKey::generate_ed25519]
+    rust:
+      - ed25519_dalek::SigningKey::generate
+      - ed25519_dalek::SigningKey::from_bytes
+      - ed25519_dalek::SigningKey::from_keypair_bytes
+      - ed25519_dalek::VerifyingKey::from_bytes
+      - openssl::pkey::PKey::generate_ed25519
+      - {symbols: [ring::signature::ED25519, aws_lc_rs::signature::ED25519, jsonwebtoken::Algorithm::EdDSA], member: true}
     c:
       - {symbols: [crypto_sign_ed25519_keypair, crypto_sign_ed25519_detached, crypto_sign_ed25519_verify_detached, crypto_sign_keypair, crypto_sign_detached, crypto_sign_verify_detached, wc_ed25519_make_key, wc_ed25519_sign_msg, wc_ed25519_verify_msg]}
       - {symbols: [EVP_PKEY_CTX_new_id], argument: EVP_PKEY_ED25519}
@@ -129,9 +181,20 @@
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'ed25519'}
       - {symbols: *webcrypto, argument: '(?i:Ed25519)'}
-    go: [crypto/ed25519.GenerateKey, crypto/ed25519.NewKeyFromSeed, crypto/ed25519.Sign, crypto/ed25519.Verify, crypto/ed25519.VerifyWithOptions]
+    go:
+      - crypto/ed25519.GenerateKey
+      - crypto/ed25519.NewKeyFromSeed
+      - crypto/ed25519.Sign
+      - crypto/ed25519.Verify
+      - crypto/ed25519.VerifyWithOptions
+      - golang.org/x/crypto/ed25519.GenerateKey
+      - golang.org/x/crypto/ed25519.Sign
+      - golang.org/x/crypto/ed25519.Verify
+      - {symbols: [github.com/golang-jwt/jwt.SigningMethodEdDSA, github.com/golang-jwt/jwt/v5.SigningMethodEdDSA, github.com/golang-jwt/jwt/v4.SigningMethodEdDSA, github.com/go-jose/go-jose/v3.EdDSA, github.com/go-jose/go-jose/v4.EdDSA], member: true}
     java:
       - {symbols: [java.security.Signature.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:Ed25519)'}
+      - {symbols: [org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator, org.bouncycastle.crypto.signers.Ed25519Signer], member: true}
+      - {symbols: [io.jsonwebtoken.SignatureAlgorithm.EdDSA, com.nimbusds.jose.JWSAlgorithm.EdDSA, com.nimbusds.jose.JWSAlgorithm.Ed25519], member: true}
 - id: source.ed448
   algorithm: Ed448
   family: signature
@@ -150,18 +213,26 @@
   matches:
     rust:
       - {symbols: [x25519_dalek::EphemeralSecret::random, x25519_dalek::EphemeralSecret::random_from_rng, x25519_dalek::StaticSecret::random, x25519_dalek::StaticSecret::random_from_rng, x25519_dalek::x25519, openssl::pkey::PKey::generate_x25519]}
-      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::X25519, rustls::crypto::ring::kx_group::X25519], member: true}
+      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::X25519, rustls::crypto::ring::kx_group::X25519, ring::agreement::X25519, aws_lc_rs::agreement::X25519], member: true}
     c:
-      - {symbols: [crypto_kx_keypair, crypto_kx_client_session_keys, crypto_kx_server_session_keys, crypto_scalarmult_curve25519, crypto_scalarmult_curve25519_base, wc_curve25519_make_key, wc_curve25519_shared_secret]}
+      - {symbols: [crypto_kx_keypair, crypto_kx_client_session_keys, crypto_kx_server_session_keys, crypto_scalarmult_curve25519, crypto_scalarmult_curve25519_base, wc_curve25519_make_key, wc_curve25519_shared_secret, crypto_box_keypair, crypto_scalarmult_base]}
       - {symbols: [EVP_PKEY_CTX_new_id], argument: EVP_PKEY_X25519}
       - {symbols: [{name: EVP_PKEY_CTX_new_from_name, argument_index: 1}, {name: EVP_PKEY_Q_keygen, argument_index: 2}], argument: '(?i:X25519)'}
+      - {symbols: [SSL_CTX_set1_groups_list, SSL_CTX_set1_curves_list, SSL_set1_groups_list, SSL_set1_curves_list], argument: '(?i:X25519)', list_argument: true}
     python: [cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.generate, cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.from_private_bytes, cryptography.hazmat.primitives.asymmetric.x25519.X25519PublicKey.from_public_bytes]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: 'x25519'}
       - {symbols: *webcrypto, argument: '(?i:X25519)'}
-    go: [crypto/ecdh.X25519, golang.org/x/crypto/curve25519.X25519, golang.org/x/crypto/curve25519.ScalarMult, golang.org/x/crypto/curve25519.ScalarBaseMult]
+    go:
+      - crypto/ecdh.X25519
+      - golang.org/x/crypto/curve25519.X25519
+      - golang.org/x/crypto/curve25519.ScalarMult
+      - golang.org/x/crypto/curve25519.ScalarBaseMult
+      - {symbols: [crypto/tls.X25519], member: true}
     java:
       - {symbols: [javax.crypto.KeyAgreement.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:X25519)'}
+      - {symbols: [org.bouncycastle.crypto.generators.X25519KeyPairGenerator, org.bouncycastle.crypto.agreement.X25519Agreement], member: true}
+      - {symbols: [java.security.spec.ECGenParameterSpec, org.bouncycastle.crypto.ec.CustomNamedCurves.getByName], argument: '(?i:X25519)'}
 - id: source.x448
   algorithm: X448
   family: kex
@@ -173,6 +244,15 @@
       - {symbols: *webcrypto, argument: '(?i:X448)'}
     java:
       - {symbols: [javax.crypto.KeyAgreement.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:X448)'}
+      - {symbols: [org.bouncycastle.crypto.generators.X448KeyPairGenerator], member: true}
+    rust:
+      - {symbols: [x448::PublicKey, x448::SecretKey], member: true}
+    c:
+      - {symbols: [crypto_scalarmult_curve448, wc_curve448_make_key, wc_curve448_shared_secret]}
+      - {symbols: [EVP_PKEY_CTX_new_id], argument: EVP_PKEY_X448}
+      - {symbols: [{name: EVP_PKEY_CTX_new_from_name, argument_index: 1}, {name: EVP_PKEY_Q_keygen, argument_index: 2}], argument: '(?i:X448)'}
+    go:
+      - {symbols: [crypto/tls.X448], member: true}
 - id: source.dh
   algorithm: DH
   family: kex
@@ -182,6 +262,7 @@
     c:
       - {symbols: [DH_new, DH_generate_key, DH_compute_key, DH_generate_parameters_ex, wc_DhGenerateKeyPair, wc_DhAgree, mbedtls_dhm_make_public, mbedtls_dhm_calc_secret]}
       - {symbols: [EVP_PKEY_CTX_new_id], argument: EVP_PKEY_DH}
+      - {symbols: [{name: EVP_PKEY_CTX_new_from_name, argument_index: 1}, {name: EVP_PKEY_Q_keygen, argument_index: 2}], argument: '(?i:DH)'}
     python: [cryptography.hazmat.primitives.asymmetric.dh.generate_parameters, cryptography.hazmat.primitives.asymmetric.dh.DHParameterNumbers]
     javascript:
       - node.crypto.createDiffieHellman
@@ -298,9 +379,13 @@
   profile: hybrid
   matches:
     rust:
-      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768], member: true}
+      - {symbols: [rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768, rustls::crypto::aws_lc_rs::kx_group::SECP256R1MLKEM768, rustls::crypto::aws_lc_rs::kx_group::SECP384R1MLKEM1024], member: true}
     go:
       - {symbols: [crypto/tls.X25519MLKEM768], member: true}
+    c:
+      - {symbols: [SSL_CTX_set1_groups_list, SSL_CTX_set1_curves_list, SSL_set1_groups_list, SSL_set1_curves_list], argument: '(?i:X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024)', list_argument: true}
+    java:
+      - {symbols: [javax.net.ssl.SSLParameters.setNamedGroups], argument: '(?i:X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024)', list_argument: true}
 - id: source.eddsa
   algorithm: EdDSA
   family: signature
@@ -341,3 +426,30 @@
   matches:
     python:
       - {symbols: [oqs.KeyEncapsulation, oqs.oqs.KeyEncapsulation], dynamic_argument: true}
+- id: source.unresolved.agreement
+  algorithm: unresolved key agreement
+  family: kex
+  profile: unresolved-algorithm
+  matches:
+    java:
+      - {symbols: [javax.crypto.KeyAgreement.getInstance], unresolved: true}
+    c:
+      - {symbols: [gcry_pk_encrypt, gcry_pk_decrypt, SSL_CTX_set1_groups_list, SSL_CTX_set1_curves_list, SSL_set1_groups_list, SSL_set1_curves_list], unresolved: true}
+- id: source.unresolved.signature
+  algorithm: unresolved signature
+  family: signature
+  profile: unresolved-algorithm
+  matches:
+    java:
+      - {symbols: [java.security.Signature.getInstance], unresolved: true}
+    c:
+      - {symbols: [gcry_pk_sign, gcry_pk_verify], unresolved: true}
+- id: source.unresolved.key
+  algorithm: unresolved key generation
+  family: key
+  profile: unresolved-algorithm
+  matches:
+    java:
+      - {symbols: [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance, javax.crypto.KEM.getInstance], unresolved: true}
+    c:
+      - {symbols: [EVP_PKEY_CTX_new_from_name, EVP_PKEY_Q_keygen, gcry_pk_genkey], unresolved: true}

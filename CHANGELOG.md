@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Source scan resolves simple in-file algorithm constants and defaults, covers
+  more Java, Go, Rust and C/C++ library APIs, and reports unresolved
+  key-agreement, signature and key-generation calls instead of staying silent.
+- `audit-network` offers a hybrid TLS key share, checks hybrid support when a
+  classical group is negotiated, labels leaf versus chain certificates, and
+  records the negotiated group per endpoint in JSON.
+
 ## [0.1.2] - 2026-12-28
 
 - Sample scan of this repository is published in `docs/sample-report/`: HTML

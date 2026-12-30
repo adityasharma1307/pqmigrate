@@ -67,6 +67,15 @@ _TLS_KEX = {
     "X25519Kyber768Draft00": "network.tls.kex.x25519kyber768",
     "ML-KEM": "network.tls.kex.ml-kem",
 }
+_CLASSICAL_KEX_RULES = frozenset(
+    {
+        "network.tls.kex.x25519",
+        "network.tls.kex.x448",
+        "network.tls.kex.ecdh",
+        "network.tls.kex.dh",
+        "network.tls.kex.rsa",
+    }
+)
 
 
 def _finding(rule_id: str, path: str, position: int, evidence: str, **extra) -> Finding:
@@ -80,7 +89,9 @@ def tls_findings(observation: TlsObservation, location: str) -> list[Finding]:
     if version_rule:
         findings.append(_finding(version_rule, location, 0, "tls_handshake"))
     kex_rule = _TLS_KEX.get(observation.kex or "")
-    if kex_rule:
+    if observation.hybrid_supported and kex_rule in _CLASSICAL_KEX_RULES:
+        findings.append(_finding("network.tls.kex.hybrid-capable", location, 1, "tls_handshake"))
+    elif kex_rule:
         findings.append(_finding(kex_rule, location, 1, "tls_handshake"))
     cipher = observation.cipher_suite.upper()
     if "CHACHA20" in cipher:
@@ -96,21 +107,27 @@ def tls_findings(observation: TlsObservation, location: str) -> list[Finding]:
 def _certificate_findings(certificates: list[bytes], location: str) -> list[Finding]:
     if not certificates:
         return []
-    pem = bytearray()
+    rules = load_rules()
+    findings = []
+    parsed = 0
     for der in certificates[:8]:
         try:
             cert = x509.load_der_x509_certificate(der)
         except ValueError:
             continue
-        pem.extend(cert.public_bytes(Encoding.PEM))
-    if not pem:
-        return []
-    rules = load_rules()
-    findings = []
-    for item in detect_assets(bytes(pem), location, rules):
-        if len(findings) >= 16:
-            break
-        findings.append(replace(item, location=replace(item.location, path=location, line=None)))
+        role = "leaf" if parsed == 0 else "chain"
+        parsed += 1
+        pem = cert.public_bytes(Encoding.PEM)
+        for item in detect_assets(pem, location, rules):
+            if len(findings) >= 16:
+                return findings
+            findings.append(
+                replace(
+                    item,
+                    location=replace(item.location, path=location, line=None),
+                    certificate_role=role,
+                )
+            )
     return findings
 
 

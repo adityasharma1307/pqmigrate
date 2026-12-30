@@ -92,6 +92,10 @@ class Match:
     # Python only: the name of the method whose argument this call is (`key.sign(data,
     # padding.PKCS1v15(), ...)` gives "sign"; "" when it is not a method argument) must match.
     within: re.Pattern[str] | None = None
+    # Fire only when a factory call's algorithm argument cannot be resolved to a known name.
+    unresolved: bool = False
+    # Argument is a list (TLS group strings such as "X25519:P-256"); any matching item counts.
+    list_argument: bool = False
 
 
 CONFIG_FORMATS = frozenset({"ssh", "tls", "openssl", "git"})
@@ -225,6 +229,12 @@ def load_rules() -> RuleTable:
                     within = re.compile(entry["within"]) if "within" in entry else None
                     if within is not None and language != "python":
                         raise ValueError(f"Invalid within match for {rule.id}")
+                    unresolved = entry.get("unresolved", False) is True
+                    listed = entry.get("list_argument", False) is True
+                    if unresolved and argument is not None:
+                        raise ValueError(f"Invalid unresolved match for {rule.id}")
+                    if listed and argument is None:
+                        raise ValueError(f"Invalid list_argument match for {rule.id}")
                     for symbol in entry["symbols"]:
                         name, index = (
                             (symbol, 0)
@@ -235,7 +245,14 @@ def load_rules() -> RuleTable:
                             raise ValueError(f"Invalid argument index for {rule.id}: {name}")
                         symbols.setdefault(name, []).append(
                             Match(
-                                rule, argument, entry.get("member", False), index, dynamic, within
+                                rule,
+                                argument,
+                                entry.get("member", False),
+                                index,
+                                dynamic,
+                                within,
+                                unresolved,
+                                listed,
                             )
                         )
     return RuleTable(sources, code, assets, profiles, tuple(config))

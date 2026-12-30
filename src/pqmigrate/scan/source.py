@@ -15,6 +15,7 @@ from pqmigrate.scan.bindings import (
     rust_bindings,
 )
 from pqmigrate.scan.python import MAX_PYTHON_BYTES, MAX_PYTHON_LINE_BYTES, calls
+from pqmigrate.scan.resolve import canonical_algorithm, constants_for
 from pqmigrate.scan.result import SourceSkipped
 from pqmigrate.scan.tokens import Token, dotted, tokenize
 
@@ -44,7 +45,35 @@ _LANGUAGES = {
 SOURCE_SUFFIXES = frozenset(_LANGUAGES)
 # A C or C++ file is only matched when it includes a crypto library header, so a project's
 # own function with the same name as an OpenSSL call is not reported.
-_C_HEADERS = ("openssl/", "oqs/", "sodium", "wolfssl/", "mbedtls/", "psa/crypto")
+_C_HEADERS = (
+    "openssl/",
+    "oqs/",
+    "sodium",
+    "wolfssl/",
+    "mbedtls/",
+    "psa/crypto",
+    "gcrypt.h",
+    "cryptopp/",
+    "crypto++/",
+)
+# Application code often includes a project wrapper rather than openssl/*.h.
+# These type names are evidence the file is using a crypto library.
+_C_CRYPTO_TYPES = frozenset(
+    {
+        "EVP_PKEY",
+        "EVP_PKEY_CTX",
+        "EVP_MD_CTX",
+        "SSL_CTX",
+        "EC_KEY",
+        "EC_GROUP",
+        "X509",
+        "X509_STORE_CTX",
+        "RSA",
+        "DH",
+        "DSA",
+        "HMAC_CTX",
+    }
+)
 # A name before a call means a declaration or definition (`int RSA_sign(...)`), not a call.
 _C_CALL_AFTER = frozenset({"return", "else", "do", "case", "sizeof", "co_return", "co_await"})
 _WEB_PREFIXES = ("globalThis.crypto.", "node.crypto.webcrypto.")
@@ -98,7 +127,7 @@ def _crypto_header(tokens: list[Token]) -> bool:
                 name = macros.get(tokens[i + 2].text)
             if name and name.startswith(_C_HEADERS):
                 return True
-    return False
+    return any(token.kind == "name" and token.text in _C_CRYPTO_TYPES for token in tokens)
 
 
 def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
@@ -120,15 +149,26 @@ def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
     return len(tokens)
 
 
-def _literal_argument(tokens: list[Token], index: int, language: str) -> str | None:
+def _literal_argument(
+    tokens: list[Token],
+    index: int,
+    language: str,
+    constants: dict[str, str] | None = None,
+) -> str | None:
     if index + 1 >= len(tokens):
         return None
     token = tokens[index]
+    constants = constants or {}
     if tokens[index + 1].text in {",", ")"}:
+        value = None
         if language == "c" and token.kind == "name" and len(token.text) <= 128:
-            return token.text
-        if (language == "javascript" or token.text.startswith('"')) and len(token.text) <= 128:
-            return token.literal
+            value = constants.get(token.text, token.text)
+        elif token.kind == "name" and token.text in constants:
+            value = constants[token.text]
+        elif (language == "javascript" or token.text.startswith('"')) and len(token.text) <= 128:
+            value = token.literal
+        if value:
+            return canonical_algorithm(value) if language != "javascript" else value
     if language != "javascript" or token.text != "{":
         return None
     stop = min(index + 128, len(tokens) - 2)
@@ -156,6 +196,55 @@ def _literal_argument(tokens: list[Token], index: int, language: str) -> str | N
                 else:
                     result = None
     return None
+
+
+def _list_argument(
+    tokens: list[Token],
+    index: int,
+    language: str,
+    constants: dict[str, str],
+    pattern,
+) -> str | None:
+    """Return one matching item from a TLS group list or string array, if any."""
+    values: list[str] = []
+    value = _literal_argument(tokens, index, language, constants)
+    if value:
+        values.append(value)
+    depth = 0
+    for i in range(index, min(index + 64, len(tokens))):
+        text = tokens[i].text
+        if text in _OBJECT_END:
+            depth += 1
+        elif text in {")", "]", "}"}:
+            if depth <= 1 and text == ")":
+                break
+            depth = max(depth - 1, 0)
+        elif tokens[i].literal:
+            values.append(tokens[i].literal)
+        elif tokens[i].kind == "name" and tokens[i].text in constants:
+            values.append(constants[tokens[i].text])
+    for raw in values:
+        for item in raw.replace(",", ":").split(":"):
+            piece = item.strip()
+            name = canonical_algorithm(piece)
+            if piece and (pattern.fullmatch(name) or pattern.fullmatch(piece)):
+                return name if pattern.fullmatch(name) else piece
+    return None
+
+
+def _cxx_path(tokens: list[Token], index: int) -> tuple[str, int]:
+    parts = [tokens[index].text]
+    end = index + 1
+    while (
+        end + 2 < len(tokens)
+        and tokens[end].text == ":"
+        and tokens[end + 1].text == ":"
+        and tokens[end + 2].kind == "name"
+        and len(parts) < 12
+    ):
+        parts.append(tokens[end + 2].text)
+        end += 3
+    return "::".join(parts), end
 
 
 def _resolved(
@@ -313,6 +402,7 @@ def _token_findings(
             if language == "java"
             else {}
         )
+    constants = constants_for(tokens, language)
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
@@ -323,27 +413,53 @@ def _token_findings(
                 continue  # a declaration: `int RSA_sign(...)`
             if before.text == ">" and index > 1 and tokens[index - 2].text == "-":
                 continue  # member access through a pointer: `ops->RSA_sign(...)`
+            if before.text == ":" and index > 1 and tokens[index - 2].text == ":":
+                continue  # continuation of a C++ path: CryptoPP::RSA
         resolve = aliases.get if scopes is None else scopes[index].resolve
         symbol, end = _resolved(tokens, index, language, resolve)
+        if language == "c":
+            cxx, cxx_end = _cxx_path(tokens, index)
+            if cxx in matches:
+                symbol, end = cxx, cxx_end
         if symbol not in matches:
             continue
         is_call = end < len(tokens) and tokens[end].text == "("
         arguments: dict[int, str | None] = {}
+        matched = False
+        unresolved_rule = None
         for match in matches[symbol]:
+            if match.unresolved:
+                unresolved_rule = match.rule
+                continue
             if not match.member and not is_call:
                 continue
             if match.argument is not None:
                 position = match.argument_index
-                if position not in arguments:
-                    first = _skip_arguments(tokens, end + 1, position)
-                    arguments[position] = _literal_argument(tokens, first, language)
-                argument = arguments[position]
-                if argument is None or match.argument.fullmatch(argument) is None:
+                first = _skip_arguments(tokens, end + 1, position)
+                if match.list_argument:
+                    argument = _list_argument(tokens, first, language, constants, match.argument)
+                else:
+                    if position not in arguments:
+                        arguments[position] = _literal_argument(tokens, first, language, constants)
+                    argument = arguments[position]
+                if argument is None or (
+                    not match.list_argument and match.argument.fullmatch(argument) is None
+                ):
                     continue
             if budget.allow(match.rule, token.line):
+                matched = True
                 yield match.rule.finding(
                     path, token.line, token.position, "source", confidence="medium"
                 )
+        if (
+            not matched
+            and unresolved_rule is not None
+            and is_call
+            and budget.allow(unresolved_rule, token.line)
+        ):
+            yield unresolved_rule.finding(
+                path, token.line, token.position, "source", confidence="low"
+            )
 
 
 def source_hints(rules: RuleTable) -> dict[str, re.Pattern[bytes]]:
