@@ -43,6 +43,51 @@ class CrossFileDetectionTests(unittest.TestCase):
                 [("source.rsa.key", "Use.java")],
             )
 
+    def test_go_parameter_type_does_not_hide_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "sig.go").write_text(
+                "package main\n"
+                'import "crypto/ed25519"\n'
+                "func check(pub ed25519.PublicKey, msg, sig []byte) {\n"
+                "    ed25519.Verify(pub, msg, sig)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.line) for item in found],
+                [("source.ed25519", 4)],
+            )
+
+    def test_go_local_assignment_hides_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "local.go").write_text(
+                "package main\n"
+                'import "crypto/rsa"\n'
+                "type wrapper struct{}\n"
+                "func make() {\n"
+                "    rsa := wrapper{}\n"
+                "    rsa.GenerateKey(nil, 2048)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(scan(root), [])
+
+    def test_c_macro_definition_is_reported_when_unused_here(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "dh.h").write_text(
+                "#include <openssl/dh.h>\n#define NEW_DH() DH_new()\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.path) for item in found],
+                [("source.dh", "dh.h")],
+            )
+
     def test_c_project_header_reaches_openssl(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

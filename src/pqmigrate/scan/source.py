@@ -195,38 +195,38 @@ def _c_macros(
     return found
 
 
-def c_include_scope(files: dict[str, bytes]) -> set[str]:
-    """C/C++ paths that include a crypto library, directly or through a project header."""
-    parsed: dict[str, tuple[list[Token], list[str]]] = {}
-    reaching: set[str] = set()
-    for path, data in files.items():
-        if b"\0" in data:
-            continue
-        try:
-            tokens = tokenize(data.decode("utf-8-sig"), "c")
-        except (UnicodeError, SourceSkipped):
-            continue
-        includes = _c_includes(tokens)
-        parsed[path] = (tokens, includes)
-        if _crypto_header(tokens):
-            reaching.add(path)
+_C_INCLUDE = re.compile(rb"^[ \t]*#[ \t]*include[ \t]*([<\"])([^>\"]+)[>\"]", re.M)
+
+
+def c_file_includes(data: bytes) -> tuple[list[str], bool]:
+    """Include names and whether the bytes already show a crypto header or type."""
+    if b"\0" in data:
+        return [], False
+    names = [
+        match.group(2).decode("ascii", "replace").replace("\\", "/")
+        for match in _C_INCLUDE.finditer(data)
+    ]
+    crypto = any(name.startswith(_C_HEADERS) for name in names) or any(
+        marker in data for marker in (b"EVP_PKEY", b"SSL_CTX", b"EC_KEY", b"openssl/")
+    )
+    return names, crypto
+
+
+def c_include_scope(files: dict[str, tuple[list[str], bool]]) -> set[str]:
+    """C/C++ paths that reach a crypto header, directly or through a project header."""
+    reaching = {path for path, (_names, crypto) in files.items() if crypto}
     changed = True
     while changed:
         changed = False
-        bases = {path.rsplit("/", 1)[-1]: path for path in reaching}
-        suffixes = tuple(reaching)
-        for path, (_tokens, includes) in parsed.items():
+        bases = {path.rsplit("/", 1)[-1] for path in reaching}
+        for path, (names, _crypto) in files.items():
             if path in reaching:
                 continue
-            for name in includes:
-                if (
-                    name.startswith(_C_HEADERS)
-                    or name in bases
-                    or any(item == name or item.endswith("/" + name) for item in suffixes)
-                ):
-                    reaching.add(path)
-                    changed = True
-                    break
+            if any(
+                name.rsplit("/", 1)[-1] in bases or name.startswith(_C_HEADERS) for name in names
+            ):
+                reaching.add(path)
+                changed = True
     return reaching
 
 
@@ -525,11 +525,23 @@ def _token_findings(
         constants = {**java_globals, **constants}
     macros = _c_macros(tokens, matches) if language == "c" else {}
     define_lines = _c_define_lines(tokens) if language == "c" else set()
+    followed_define_lines = set()
+    if language == "c" and macros:
+        used = {
+            tokens[i].text
+            for i in range(len(tokens))
+            if tokens[i].kind == "name"
+            and tokens[i].text in macros
+            and tokens[i].line not in define_lines
+        }
+        for i, token in enumerate(tokens[:-2]):
+            if token.text == "#" and tokens[i + 1].text == "define" and tokens[i + 2].text in used:
+                followed_define_lines.add(token.line)
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
             continue
-        if language == "c" and token.line in define_lines:
+        if language == "c" and token.line in followed_define_lines:
             continue
         if language == "c" and index:
             before = tokens[index - 1]

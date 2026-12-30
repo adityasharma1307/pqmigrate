@@ -1,5 +1,7 @@
 """Resolve simple in-file algorithm names: literals, constants and defaults."""
 
+import re
+
 from pqmigrate.scan.tokens import Token
 
 _JAVA_TYPES = frozenset({"String", "CharSequence", "var"})
@@ -18,6 +20,24 @@ def _spring_default(literal: str) -> str | None:
         return None
     default = literal[2:-1].rsplit(":", 1)[-1]
     return default or None
+
+
+_JAVA_CLASS = re.compile(rb"\b(?:class|interface|record|enum)\s+([A-Za-z_][A-Za-z0-9_]*)")
+_JAVA_STRING = re.compile(rb'\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([^"\\]*)"')
+
+
+def java_exported_constants_bytes(data: bytes) -> dict[str, str]:
+    """`Class.NAME` string constants, read without tokenizing the file."""
+    found: dict[str, str | None] = {}
+    current = None
+    for raw in data.splitlines():
+        if match := _JAVA_CLASS.search(raw):
+            current = match.group(1).decode("ascii")
+        if current and (match := _JAVA_STRING.search(raw)):
+            name = match.group(1).decode("ascii")
+            if name not in {"class", "interface"}:
+                _store(found, f"{current}.{name}", match.group(2).decode("utf-8", "replace"))
+    return {name: value for name, value in found.items() if value}
 
 
 def java_exported_constants(tokens: list[Token]) -> dict[str, str]:

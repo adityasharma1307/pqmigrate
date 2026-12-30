@@ -267,13 +267,15 @@ Known gaps:
 - SSH algorithm names listed in source code (tables of `diffie-hellman-group14-sha256`
   and the like) are not read. Only config files are.
 - Indirect use is missed. A name looked up in a dictionary and loaded later is not
-  found. Constants are resolved only inside one file.
+  found. Constants are resolved inside one file, and a Java `Class.NAME` string
+  constant is also resolved when that class is declared in another scanned file.
 - Rust `use crate::*` is not followed.
 - Rust and C/C++ matching is by token. C and C++ files that do not include a
   crypto header, a project header that reaches one, or a crypto type such as
   `EVP_PKEY` are not looked at. Include following stays inside the scan root.
   A TLS group list passed as a variable is reported as unresolved. A macro
-  defined in another file is not expanded.
+  defined in another file is not expanded at the call site; the definition is
+  still reported when it names a crypto call.
 - ML-KEM `encapsulate` and `decapsulate` are not reported separately from key
   generation.
 - Static key and certificate files under `tests` or `fixtures` folders below the

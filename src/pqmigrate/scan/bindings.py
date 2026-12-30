@@ -275,17 +275,75 @@ def _go_package_name(module: str) -> str:
     return last
 
 
+_GO_BUILTIN_TYPES = frozenset(
+    {
+        "bool",
+        "byte",
+        "complex64",
+        "complex128",
+        "error",
+        "float32",
+        "float64",
+        "int",
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+        "rune",
+        "string",
+        "uint",
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64",
+        "uintptr",
+        "any",
+        "comparable",
+    }
+)
+
+
+def _go_skip_type(tokens: list[Token], index: int, end: int) -> int:
+    while index < end and tokens[index].text != ",":
+        if tokens[index].text in {"(", "[", "{"}:
+            close = {"(": ")", "[": "]", "{": "}"}[tokens[index].text]
+            index = _go_matching(tokens, index, tokens[index].text, close) + 1
+        else:
+            index += 1
+    return index
+
+
 def _go_param_names(tokens: list[Token], start: int, end: int) -> set[str]:
+    """Declared parameter names. `ed25519.PublicKey` is a type, not a name."""
     names: set[str] = set()
     index = start
+    pending: list[str] = []
     while index < end:
-        if (
-            tokens[index].kind == "name"
-            and index + 1 < end
-            and (tokens[index + 1].kind == "name" or tokens[index + 1].text in {"*", "[", "."})
-        ):
-            names.add(tokens[index].text)
-        index += 1
+        token = tokens[index]
+        if token.text == ",":
+            index += 1
+            continue
+        if token.kind != "name" or (index + 1 < end and tokens[index + 1].text == "."):
+            pending.clear()
+            index = _go_skip_type(tokens, index, end)
+            continue
+        nxt = tokens[index + 1].text if index + 1 < end else ","
+        if nxt == ",":
+            # Shared type comes later: `msg, sig []byte`.
+            pending.append(token.text)
+            index += 1
+            continue
+        if index + 1 >= end:
+            # Unnamed type, unless earlier names are waiting for this type.
+            if pending:
+                names.update(pending)
+            pending.clear()
+            index += 1
+            continue
+        pending.append(token.text)
+        names.update(pending)
+        pending.clear()
+        index = _go_skip_type(tokens, index + 1, end)
     return names
 
 
@@ -317,8 +375,8 @@ class GoBindings:
     def resolve(self, name: str, index: int) -> str | None:
         if name in self.package_shadow or name not in self.imports:
             return None
-        for start, end, params in self.functions:
-            if start <= index <= end and name in params:
+        for start, end, shadowed in self.functions:
+            if start <= index <= end and name in shadowed:
                 return None
         return self.imports[name]
 
@@ -371,7 +429,17 @@ def go_bindings(tokens: list[Token]) -> GoBindings:
                 cursor += 1
             if cursor < len(tokens) and tokens[cursor].text == "{":
                 end = _go_matching(tokens, cursor, "{", "}")
-                functions.append((cursor, end, params))
+                local = set(params)
+                for j in range(cursor, end):
+                    if tokens[j].kind == "name" and tokens[j + 1].text == ":=":
+                        local.add(tokens[j].text)
+                    elif (
+                        tokens[j].text in {"var", "const"}
+                        and j + 1 < end
+                        and tokens[j + 1].kind == "name"
+                    ):
+                        local.add(tokens[j + 1].text)
+                functions.append((cursor, end, local))
         elif depth == 0 and token.text in {"var", "const", "type"} and tokens[i + 1].kind == "name":
             package_shadow.add(tokens[i + 1].text)
         elif depth == 0 and token.kind == "name" and tokens[i + 1].text == ":=":
