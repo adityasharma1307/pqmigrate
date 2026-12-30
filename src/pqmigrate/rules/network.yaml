@@ -11,6 +11,7 @@ rules:
   - {id: network.tls.kex.dh, algorithm: DH, family: kex, profile: agreement}
   - {id: network.tls.kex.rsa, algorithm: RSA, family: cipher, profile: confidentiality}
   - {id: network.tls.kex.x25519mlkem768, algorithm: X25519MLKEM768, family: kex, profile: hybrid}
+  - {id: network.tls.kex.hybrid-capable, algorithm: hybrid key exchange supported, family: kex, profile: tls-hybrid-capable}
   - {id: network.tls.kex.secp256r1mlkem768, algorithm: SecP256r1MLKEM768, family: kex, profile: hybrid}
   - {id: network.tls.kex.secp384r1mlkem1024, algorithm: SecP384r1MLKEM1024, family: kex, profile: hybrid}
   - {id: network.tls.kex.x25519kyber768, algorithm: X25519Kyber768Draft00, family: kex, profile: tls-draft-hybrid}

@@ -120,6 +120,24 @@ rust:
             let key = ::rsa::RsaPrivateKey::new(rng, 2048);
         }
       findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: rust-aws-lc-fixed-ecdsa
+      path: src/fixed.rs
+      content: |
+        use aws_lc_rs::signature;
+        fn alg() { let _ = signature::ECDSA_P256_SHA256_FIXED_SIGNING; }
+      findings: [{rule_id: source.ecdsa, line: 2}]
+    - id: rust-ring-x25519
+      path: src/kx.rs
+      content: |
+        use ring::agreement;
+        fn group() { let _ = agreement::X25519; }
+      findings: [{rule_id: source.x25519, line: 2}]
+    - id: rust-jsonwebtoken-rs256
+      path: src/jwt.rs
+      content: |
+        use jsonwebtoken::Algorithm;
+        fn alg() -> Algorithm { Algorithm::RS256 }
+      findings: [{rule_id: source.rsa.signature, line: 2}]
     - id: rust-glob-import
       path: src/glob.rs
       content: |
@@ -202,6 +220,12 @@ rust:
       content: |
         mod kx_group { pub const X25519: &str = "table 25519"; }
         fn table() -> &'static str { kx_group::X25519 }
+      findings: []
+    - id: rust-comment-jsonwebtoken
+      path: src/notes.rs
+      content: |
+        // jsonwebtoken::Algorithm::RS256
+        fn plan() {}
       findings: []
     - id: rust-function-named-like-api
       path: src/math.rs
@@ -328,6 +352,52 @@ c:
         #include <openssl/evp.h>
         EVP_PKEY_CTX *ctx() { return EVP_PKEY_CTX_new_from_name(nullptr, "ML-DSA-65", nullptr); }
       findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+    - id: c-secp256k1-ecdsa-sign
+      path: key.c
+      content: |
+        #include <secp256k1.h>
+        int sign(secp256k1_context *ctx, void *sig, const unsigned char *msg, const unsigned char *key) {
+            return secp256k1_ecdsa_sign(ctx, sig, msg, key, 0, 0);
+        }
+      findings: [{rule_id: source.ecdsa, line: 3}]
+    - id: c-global-qualifier-dh
+      path: dh.c
+      content: |
+        #include <openssl/dh.h>
+        DH *make(void) { return ::DH_new(); }
+      findings: [{rule_id: source.dh, line: 2}]
+    - id: c-macro-wrapped-rsa
+      path: mac.c
+      content: |
+        #include <openssl/rsa.h>
+        #define MAKE_RSA(k, bits, e, cb) RSA_generate_key_ex(k, bits, e, cb)
+        int make(RSA *k, BIGNUM *e) { return MAKE_RSA(k, 2048, e, 0); }
+      findings: [{rule_id: source.rsa.key, line: 3}]
+    - id: c-wrapper-header-ec-key
+      path: tls.c
+      content: |
+        #include "app_ssl.h"
+        EC_KEY *make(int nid) { return EC_KEY_new_by_curve_name(nid); }
+      findings: [{rule_id: source.ec.key, line: 2}]
+    - id: c-openssl-groups-list-hybrid
+      path: tls.c
+      content: |
+        #include <openssl/ssl.h>
+        int set(SSL_CTX *ctx) { return SSL_CTX_set1_groups_list(ctx, "X25519MLKEM768:X25519"); }
+      findings: [{rule_id: source.x25519-ml-kem, line: 2, quantum_status: hybrid}, {rule_id: source.x25519, line: 2}]
+    - id: c-macro-algorithm-name
+      path: kx.c
+      content: |
+        #include <openssl/evp.h>
+        #define GROUP "X25519"
+        EVP_PKEY *make(void) { return EVP_PKEY_Q_keygen(NULL, NULL, GROUP); }
+      findings: [{rule_id: source.x25519, line: 3}]
+    - id: cpp-cryptopp-rsa
+      path: rsa.cpp
+      content: |
+        #include <cryptopp/rsa.h>
+        void make() { CryptoPP::InvertibleRSAFunction params; (void)params; }
+      findings: [{rule_id: source.rsa.key, line: 2}]
     - id: c-call-after-arithmetic-and-comparison
       path: check.c
       content: |
@@ -402,6 +472,13 @@ c:
       content: |
         #include "testing/openssl_stub.h"
         int run(void) { return crypto_sign_keypair(0, 0); }
+      findings: []
+    - id: c-groups-list-in-comment
+      path: notes.c
+      content: |
+        #include <openssl/ssl.h>
+        /* SSL_CTX_set1_groups_list(ctx, "X25519MLKEM768"); */
+        int unused(void) { return 0; }
       findings: []
     - id: c-wolfssl-name-in-printf
       path: log.c

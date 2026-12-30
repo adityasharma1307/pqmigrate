@@ -107,6 +107,16 @@ liboqs-dynamic:
   quantum_status: unknown
   fix: liboqs is called with an algorithm name chosen at run time, so the scanner cannot tell which algorithm this is. Check which mechanism names can reach this call; liboqs also offers draft and non-standard algorithms.
   source_ids: [nist-ir-8547]
+unresolved-algorithm:
+  severity: low
+  quantum_status: unknown
+  fix: This key-agreement, signature or key-generation call uses an algorithm the scanner could not resolve. Review the call and record whether it is RSA, DSA, DH, ECDH, EdDSA or a post-quantum algorithm.
+  source_ids: [nist-ir-8547]
+tls-hybrid-capable:
+  severity: info
+  quantum_status: hybrid
+  fix: This endpoint supports a hybrid post-quantum group even though the probe negotiated a classical group. Prefer the hybrid group for clients that offer it.
+  source_ids: [nist-fips-203, ietf-rfc-10024]
 hash-digest:
   severity: info
   quantum_status: weakened_by_grover

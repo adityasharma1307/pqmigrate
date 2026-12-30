@@ -250,10 +250,150 @@ def javascript_bindings(tokens: list[Token]) -> list[_LexicalScope]:
     return scopes
 
 
-def go_bindings(tokens: list[Token]) -> dict[str, str]:
+_GO_PACKAGE_NAMES = {
+    "github.com/golang-jwt/jwt": "jwt",
+    "github.com/golang-jwt/jwt/v4": "jwt",
+    "github.com/golang-jwt/jwt/v5": "jwt",
+    "github.com/dgrijalva/jwt-go": "jwt",
+    "github.com/go-jose/go-jose/v3": "jose",
+    "github.com/go-jose/go-jose/v4": "jose",
+    "gopkg.in/go-jose/go-jose.v2": "jose",
+    "gopkg.in/square/go-jose.v2": "jose",
+    "golang.org/x/crypto/curve25519": "curve25519",
+    "golang.org/x/crypto/ed25519": "ed25519",
+}
+
+
+def _go_package_name(module: str) -> str:
+    if module in _GO_PACKAGE_NAMES:
+        return _GO_PACKAGE_NAMES[module]
+    last = module.rsplit("/", 1)[-1]
+    if last.startswith("v") and last[1:].isdigit() and "/" in module:
+        parent = module.rsplit("/", 2)
+        if len(parent) >= 2:
+            return parent[-2]
+    return last
+
+
+_GO_BUILTIN_TYPES = frozenset(
+    {
+        "bool",
+        "byte",
+        "complex64",
+        "complex128",
+        "error",
+        "float32",
+        "float64",
+        "int",
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+        "rune",
+        "string",
+        "uint",
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64",
+        "uintptr",
+        "any",
+        "comparable",
+    }
+)
+
+
+def _go_skip_type(tokens: list[Token], index: int, end: int) -> int:
+    while index < end and tokens[index].text != ",":
+        if tokens[index].text in {"(", "[", "{"}:
+            close = {"(": ")", "[": "]", "{": "}"}[tokens[index].text]
+            index = _go_matching(tokens, index, tokens[index].text, close) + 1
+        else:
+            index += 1
+    return index
+
+
+def _go_param_names(tokens: list[Token], start: int, end: int) -> set[str]:
+    """Declared parameter names. `ed25519.PublicKey` is a type, not a name."""
+    names: set[str] = set()
+    index = start
+    pending: list[str] = []
+    while index < end:
+        token = tokens[index]
+        if token.text == ",":
+            index += 1
+            continue
+        if token.kind != "name" or (index + 1 < end and tokens[index + 1].text == "."):
+            pending.clear()
+            index = _go_skip_type(tokens, index, end)
+            continue
+        nxt = tokens[index + 1].text if index + 1 < end else ","
+        if nxt == ",":
+            # Shared type comes later: `msg, sig []byte`.
+            pending.append(token.text)
+            index += 1
+            continue
+        if index + 1 >= end:
+            # Unnamed type, unless earlier names are waiting for this type.
+            if pending:
+                names.update(pending)
+            pending.clear()
+            index += 1
+            continue
+        pending.append(token.text)
+        names.update(pending)
+        pending.clear()
+        index = _go_skip_type(tokens, index + 1, end)
+    return names
+
+
+def _go_matching(tokens: list[Token], start: int, opener: str, closer: str) -> int:
+    depth = 0
+    for index in range(start, len(tokens)):
+        if tokens[index].text == opener:
+            depth += 1
+        elif tokens[index].text == closer:
+            depth -= 1
+            if not depth:
+                return index
+    return len(tokens) - 1
+
+
+class GoBindings:
+    """Import aliases, with parameter shadowing limited to the enclosing function."""
+
+    def __init__(
+        self,
+        imports: dict[str, str],
+        package_shadow: set[str],
+        functions: list[tuple[int, int, set[str]]],
+    ) -> None:
+        self.imports = imports
+        self.package_shadow = package_shadow
+        self.functions = functions
+
+    def resolve(self, name: str, index: int) -> str | None:
+        if name in self.package_shadow or name not in self.imports:
+            return None
+        for start, end, shadowed in self.functions:
+            if start <= index <= end and name in shadowed:
+                return None
+        return self.imports[name]
+
+    def get(self, name: str) -> str | None:
+        return self.resolve(name, -1)
+
+
+def go_bindings(tokens: list[Token]) -> GoBindings:
     names: dict[str, str] = {}
-    shadowed: set[str] = set()
+    package_shadow: set[str] = set()
+    functions: list[tuple[int, int, set[str]]] = []
+    depth = 0
     for i, token in enumerate(tokens[:-1]):
+        if token.text == "{":
+            depth += 1
+        elif token.text == "}":
+            depth = max(depth - 1, 0)
         if token.text == "import":
             index = i + 1
             grouped = tokens[index].text == "("
@@ -266,28 +406,50 @@ def go_bindings(tokens: list[Token]) -> dict[str, str]:
                 if index >= len(tokens) or (module := tokens[index].literal) is None:
                     break
                 if alias not in {".", "_"}:
-                    _bind(names, alias or module.rsplit("/", 1)[-1], module)
+                    _bind(names, alias or _go_package_name(module), module)
                 index += 1
                 if not grouped:
                     break
-        elif token.kind == "name" and tokens[i + 1].text == ":=":
-            shadowed.add(token.text)
-        elif token.text in {"var", "const", "type", "func"} and tokens[i + 1].kind == "name":
-            shadowed.add(tokens[i + 1].text)
-        elif (
-            i
-            and token.kind == "name"
-            and tokens[i - 1].text in {"(", ","}
-            and (tokens[i + 1].kind == "name" or tokens[i + 1].text in {"*", "["})
-        ):
-            # A parameter or receiver such as (rsa *wrapper) can hide an import.
-            shadowed.add(token.text)
-    return {name: target for name, target in names.items() if name not in shadowed}
+        elif token.text == "func":
+            cursor = i + 1
+            params: set[str] = set()
+            if cursor < len(tokens) and tokens[cursor].text == "(":
+                close = _go_matching(tokens, cursor, "(", ")")
+                params |= _go_param_names(tokens, cursor + 1, close)
+                cursor = close + 1
+            if cursor < len(tokens) and tokens[cursor].kind == "name":
+                if depth == 0:
+                    package_shadow.add(tokens[cursor].text)
+                cursor += 1
+            if cursor < len(tokens) and tokens[cursor].text == "(":
+                close = _go_matching(tokens, cursor, "(", ")")
+                params |= _go_param_names(tokens, cursor + 1, close)
+                cursor = close + 1
+            while cursor < len(tokens) and tokens[cursor].text not in {"{", ";"}:
+                cursor += 1
+            if cursor < len(tokens) and tokens[cursor].text == "{":
+                end = _go_matching(tokens, cursor, "{", "}")
+                local = set(params)
+                for j in range(cursor, end):
+                    if tokens[j].kind == "name" and tokens[j + 1].text == ":=":
+                        local.add(tokens[j].text)
+                    elif (
+                        tokens[j].text in {"var", "const"}
+                        and j + 1 < end
+                        and tokens[j + 1].kind == "name"
+                    ):
+                        local.add(tokens[j + 1].text)
+                functions.append((cursor, end, local))
+        elif depth == 0 and token.text in {"var", "const", "type"} and tokens[i + 1].kind == "name":
+            package_shadow.add(tokens[i + 1].text)
+        elif depth == 0 and token.kind == "name" and tokens[i + 1].text == ":=":
+            package_shadow.add(token.text)
+    return GoBindings(names, package_shadow, functions)
 
 
 def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[str, str]:
     names: dict[str, str] = {}
-    classes = {symbol.rsplit(".", 1)[0] for symbol in symbols}
+    classes = {symbol.rsplit(".", 1)[0] for symbol in symbols if "." in symbol}
     declared = set()
     for i, token in enumerate(tokens[:-1]):
         if token.text in {"class", "interface", "record", "enum"} and tokens[i + 1].kind == "name":
@@ -295,6 +457,16 @@ def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[
         if token.text != "import":
             continue
         start = i + 1
+        if start < len(tokens) and tokens[start].text == "module":
+            module, end = dotted(tokens, start + 1)
+            if module in {"java.base", "java.se"}:
+                for candidate in classes:
+                    parent, name = candidate.rsplit(".", 1)
+                    if parent.startswith(
+                        ("java.security", "javax.crypto", "javax.net.ssl", "javax.security")
+                    ):
+                        _bind(names, name, candidate)
+            continue
         static = tokens[start].text == "static"
         start += static
         if start >= len(tokens) or tokens[start].kind != "name":
@@ -304,6 +476,8 @@ def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[
             _bind(names, target.rsplit(".", 1)[-1], target)
         elif end + 1 < len(tokens) and tokens[end].text == "." and tokens[end + 1].text == "*":
             for candidate in symbols if static else classes:
+                if "." not in candidate:
+                    continue
                 parent, name = candidate.rsplit(".", 1)
                 if parent == target:
                     _bind(names, name, candidate)

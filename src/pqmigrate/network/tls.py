@@ -14,10 +14,13 @@ import ssl
 import struct
 from dataclasses import dataclass, field
 
+from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from cryptography.x509.oid import ExtensionOID, NameOID
 
 from pqmigrate.network.io import ProbeError, connect, connect_resolved, deadline_after, remaining
+from pqmigrate.network.mlkem import encapsulation_key
 
 _HRR_RANDOM = bytes.fromhex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")
 _MAX_HANDSHAKE = 64 * 1024
@@ -127,6 +130,9 @@ class TlsObservation:
     kex: str | None = None
     certificates: list[bytes] = field(default_factory=list)
     hello_retry: bool = False
+    hybrid_supported: bool = False
+    hostname_match: bool | None = None
+    connections: int = 1
 
 
 def _u16(value: int) -> bytes:
@@ -137,22 +143,40 @@ def _ext(kind: int, body: bytes) -> bytes:
     return _u16(kind) + _u16(len(body)) + body
 
 
-def build_client_hello(server_hostname: str | None) -> bytes:
-    """Return a TLS record containing a ClientHello that offers hybrid groups."""
+def _hybrid_share() -> bytes:
+    """X25519MLKEM768 client share: ML-KEM-768 encapsulation key then X25519 (RFC 10024)."""
+    classical = (
+        X25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    )
+    return encapsulation_key() + classical
+
+
+def build_client_hello(server_hostname: str | None, *, hybrid_only: bool = False) -> bytes:
+    """Return a TLS record containing a ClientHello that offers hybrid groups.
+
+    The default hello sends an X25519MLKEM768 key share and an X25519 key share so a
+    server that prefers the hybrid group can select it without HelloRetryRequest.
+    hybrid_only offers only hybrid groups, used to test support after a classical
+    negotiation.
+    """
     public = X25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    hybrid = _hybrid_share()
+    groups = (0x11EC, 0x11EB, 0x11ED, 0x6399) if hybrid_only else _GROUPS
     extensions = bytearray()
     if server_hostname:
         host = server_hostname.encode("idna")
         sni = _u16(len(host) + 3) + b"\x00" + _u16(len(host)) + host
         extensions.extend(_ext(0, sni))
-    group_bytes = b"".join(_u16(group) for group in _GROUPS)
+    group_bytes = b"".join(_u16(group) for group in groups)
     extensions.extend(_ext(10, _u16(len(group_bytes)) + group_bytes))
     extensions.extend(_ext(11, b"\x01\x00"))
     sig_bytes = b"".join(_u16(item) for item in _SIGALGS)
     extensions.extend(_ext(13, _u16(len(sig_bytes)) + sig_bytes))
     extensions.extend(_ext(43, b"\x04\x03\x04\x03\x03"))
     extensions.extend(_ext(45, b"\x01\x01"))
-    share = _u16(0x001D) + _u16(len(public)) + public
+    share = _u16(0x11EC) + _u16(len(hybrid)) + hybrid
+    if not hybrid_only:
+        share += _u16(0x001D) + _u16(len(public)) + public
     extensions.extend(_ext(51, _u16(len(share)) + share))
     session = os.urandom(32)
     ciphers = b"".join(_u16(item) for item in _CIPHERS)
@@ -312,12 +336,19 @@ def _handshake_messages(sock) -> list[tuple[int, bytes]]:
     return messages
 
 
-def probe_tls(host: str, port: int, timeout: float, server_hostname: str | None) -> TlsObservation:
-    deadline = deadline_after(timeout)
+_CLASSICAL_KEX = frozenset({"X25519", "X448", "ECDH", "DH", "RSA"})
+_HYBRID_KEX = frozenset(
+    {"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "X25519Kyber768Draft00", "ML-KEM"}
+)
+
+
+def _read_hello(
+    host: str, port: int, deadline: float, server_hostname: str | None, *, hybrid_only: bool
+) -> tuple[TlsObservation, tuple[int, tuple], list[tuple[int, bytes]]]:
     sock = connect(host, port, deadline)
     peer = (sock.family, sock.sockaddr)
     try:
-        sock.sendall(build_client_hello(server_hostname))
+        sock.sendall(build_client_hello(server_hostname, hybrid_only=hybrid_only))
         messages = _handshake_messages(sock)
     finally:
         sock.close()
@@ -335,9 +366,63 @@ def probe_tls(host: str, port: int, timeout: float, server_hostname: str | None)
                 mapped = NAMED_GROUPS.get(curve)
                 if mapped:
                     observation.kex, observation.named_group = mapped
+    return observation, peer, messages
+
+
+def probe_tls(host: str, port: int, timeout: float, server_hostname: str | None) -> TlsObservation:
+    deadline = deadline_after(timeout)
+    observation, peer, _messages = _read_hello(
+        host, port, deadline, server_hostname, hybrid_only=False
+    )
+    observation.connections = 1
+    if observation.kex in _HYBRID_KEX:
+        observation.hybrid_supported = True
+    elif observation.version == "TLS 1.3" and observation.kex in _CLASSICAL_KEX:
+        try:
+            support, _peer, _msgs = _read_hello(
+                host, port, deadline, server_hostname, hybrid_only=True
+            )
+            observation.connections += 1
+            if support.kex in _HYBRID_KEX:
+                observation.hybrid_supported = True
+        except ProbeError:
+            observation.connections += 1
     if not observation.certificates:
         observation.certificates = fetch_certificates(peer, deadline, server_hostname or host)
+        observation.connections += 1
+    if observation.certificates and server_hostname:
+        observation.hostname_match = hostname_matches(observation.certificates[0], server_hostname)
     return observation
+
+
+def hostname_matches(certificate: bytes, hostname: str) -> bool | None:
+    """Whether the leaf certificate names HOSTNAME. Names themselves are not returned."""
+    try:
+        cert = x509.load_der_x509_certificate(certificate)
+    except ValueError:
+        return None
+    names: list[str] = []
+    try:
+        san = cert.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+        names.extend(san.value.get_values_for_type(x509.DNSName))
+    except x509.ExtensionNotFound:
+        names.extend(
+            attr.value
+            for attr in cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+            if isinstance(attr.value, str)
+        )
+    host = hostname.rstrip(".").lower()
+    for name in names:
+        pattern = name.rstrip(".").lower()
+        if pattern == host:
+            return True
+        if (
+            pattern.startswith("*.")
+            and host.endswith(pattern[1:])
+            and host.count(".") == pattern.count(".")
+        ):
+            return True
+    return False
 
 
 def _handshake(tls: ssl.SSLSocket, deadline: float) -> None:

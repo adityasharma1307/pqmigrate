@@ -67,6 +67,8 @@ def build_sarif(result: ScanResult) -> dict:
         }
         if item.lane is not None:
             properties["lane"] = item.lane
+        if item.certificate_role is not None:
+            properties["certificate_role"] = item.certificate_role
         results.append(
             {
                 "ruleId": item.rule_id,

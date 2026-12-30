@@ -106,6 +106,7 @@ def render_json(result: ScanResult) -> str:
                 ),
             },
             "findings": [asdict(item) for item in result.findings],
+            **({"endpoints": list(result.endpoints)} if result.endpoints else {}),
             "skipped_paths": [
                 {"path": path, "reason": reason}
                 for path, reason in result.skipped_paths[:MAX_LISTED_PATHS]
@@ -130,6 +131,8 @@ def _finding_lines(item: Finding) -> list[str]:
         details.append(f"expires {item.expires_at}")
     if item.certificate_signature_algorithm is not None:
         details.append(f"issuer signature {item.certificate_signature_algorithm}")
+    if item.certificate_role is not None:
+        details.append(f"{item.certificate_role} certificate")
     lines = [
         f"{location}: [{item.severity}] {item.algorithm} ({item.family}; "
         f"{'; '.join(details)}) [{item.rule_id}]"

@@ -251,6 +251,7 @@ class ParserFixtureTests(unittest.TestCase):
         self.assertIn(b"\x11\xec", hello)
         self.assertIn(b"\x11\xeb", hello)
         self.assertIn(b"\x63\x99", hello)
+        self.assertGreater(len(hello), 1200)
 
     def test_server_hello_hybrid_and_retry(self):
         hybrid = parse_server_hello(_server_hello(group=0x11EC)[9:])
@@ -336,6 +337,11 @@ class LoopbackAuditTests(unittest.TestCase):
         }
         self.assertIn(kex_rules[observation.kex], ids)
         self.assertTrue(any(item.family == "cert" for item in result.findings))
+        cert = next(item for item in result.findings if item.family == "cert")
+        self.assertEqual(cert.certificate_role, "leaf")
+        self.assertTrue(result.endpoints)
+        self.assertIn("negotiated_group", result.endpoints[0])
+        self.assertLessEqual(result.endpoints[0]["connections"], 3)
         kex = next(item for item in result.findings if item.rule_id == kex_rules[observation.kex])
         if observation.kex == "X25519MLKEM768":
             self.assertEqual(kex.quantum_status, "hybrid")
@@ -372,6 +378,32 @@ class LoopbackAuditTests(unittest.TestCase):
         hybrid = next(item for item in findings if item.rule_id.endswith("x25519mlkem768"))
         self.assertEqual(hybrid.quantum_status, "hybrid")
         self.assertEqual(hybrid.severity, "info")
+
+    def test_hybrid_capable_server_is_not_reported_classical(self):
+        def handle(conn: socket.socket) -> None:
+            conn.settimeout(2)
+            try:
+                hello = conn.recv(8192)
+                # supported_groups lists 0x001d on the default hello and omits it
+                # on the hybrid-only follow-up.
+                groups = hello.split(b"\x00\x0a", 1)[-1][:32]
+                if b"\x11\xec" in groups and b"\x00\x1d" not in groups:
+                    conn.sendall(_server_hello(group=0x11EC))
+                else:
+                    conn.sendall(_server_hello(group=0x001D))
+            except OSError:
+                pass
+
+        port = self.serve(handle)
+        result = audit_report([Target("127.0.0.1", port, "tls", "x")])
+        ids = {item.rule_id for item in result.findings}
+        self.assertIn("network.tls.kex.hybrid-capable", ids)
+        self.assertNotIn("network.tls.kex.x25519", ids)
+        self.assertTrue(result.endpoints)
+        endpoint = result.endpoints[0]
+        self.assertEqual(endpoint["negotiated_group"], "x25519")
+        self.assertTrue(endpoint["hybrid_supported"])
+        self.assertLessEqual(endpoint["connections"], 3)
 
     def test_ssh_loopback(self):
         port = self.serve(

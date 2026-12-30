@@ -74,6 +74,8 @@ class ScanResult:
     not_shown_severities: dict[str, int] = field(default_factory=dict)
     # "file" for the offline scanner; "endpoint" for the opt-in network auditor.
     item_noun: str = "file"
+    # Per-endpoint TLS observations for machine-readable audit output. Empty for scan.
+    endpoints: tuple[dict[str, object], ...] = ()
 
     @property
     def not_shown_total(self) -> int:

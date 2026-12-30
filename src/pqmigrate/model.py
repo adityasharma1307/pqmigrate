@@ -58,3 +58,4 @@ class Finding:
     expires_at: str | None = None
     certificate_signature_algorithm: str | None = None
     path_kind: PathKind = "product"
+    certificate_role: str | None = None

@@ -117,6 +117,8 @@ def _table(findings: Iterable[Finding]) -> list[str]:
             detail += f", {item.key_size_bits} bits"
         if item.expires_at is not None:
             detail += f", expires {item.expires_at}"
+        if item.certificate_role is not None:
+            detail += f", {item.certificate_role} certificate"
         rows.append(
             f'<tr><td class="sev-{item.severity}">{item.severity}</td>'
             f"<td>{_text(_LANES[item.lane])}</td><td>{_text(item.algorithm)}</td>"

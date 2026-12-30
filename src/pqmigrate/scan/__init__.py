@@ -11,6 +11,7 @@ from pqmigrate.rules import load_rules
 from pqmigrate.scan.assets import PartlyUnreadable, detect_assets
 from pqmigrate.scan.config import detect_config
 from pqmigrate.scan.refine import overflow_severities, refine_source
+from pqmigrate.scan.resolve import java_exported_constants_bytes
 from pqmigrate.scan.result import (
     ANALYSIS_ERROR,
     ARCHIVE_SUFFIXES,
@@ -21,7 +22,14 @@ from pqmigrate.scan.result import (
     SourceSkipped,
 )
 from pqmigrate.scan.signatures import detect_signatures
-from pqmigrate.scan.source import SOURCE_SUFFIXES, FindingBudget, detect_source, source_hints
+from pqmigrate.scan.source import (
+    SOURCE_SUFFIXES,
+    FindingBudget,
+    c_file_includes,
+    c_include_scope,
+    detect_source,
+    source_hints,
+)
 from pqmigrate.scan.walker import walk
 
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
@@ -132,6 +140,22 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
     def skip_path(location: str, reason: str) -> None:
         skipped_paths.append((location, reason))
 
+    c_files: dict[str, tuple[list[str], bool]] = {}
+    java_globals: dict[str, str | None] = {}
+    for location, data in walk(path, exclude=exclude):
+        suffix = (
+            "." + location.rsplit(".", 1)[-1].lower() if "." in location.rsplit("/", 1)[-1] else ""
+        )
+        if suffix in {".c", ".h", ".cc", ".cpp", ".hpp", ".cxx", ".hh", ".hxx"}:
+            c_files[location] = c_file_includes(data)
+        elif suffix == ".java" and b"\0" not in data:
+            exported = java_exported_constants_bytes(data)
+            for key, value in exported.items():
+                previous = java_globals.get(key, value)
+                java_globals[key] = value if previous == value else None
+    c_scope = c_include_scope(c_files)
+    resolved_java = {key: value for key, value in java_globals.items() if value}
+
     for location, data in walk(path, exclude=exclude, on_skip=skip, on_skip_path=skip_path):
         archive = location.lower().endswith(ARCHIVE_SUFFIXES)
         if archive:
@@ -150,7 +174,17 @@ def scan_report(path: Path, *, exclude: tuple[str, ...] = ()) -> ScanResult:
                 failure = failure or error
         budget = FindingBudget(MAX_FINDINGS_PER_FILE_RULE)
         try:
-            built = list(detect_source(data, location, rules, hints, budget))
+            built = list(
+                detect_source(
+                    data,
+                    location,
+                    rules,
+                    hints,
+                    budget,
+                    c_in_scope=location in c_scope,
+                    java_globals=resolved_java,
+                )
+            )
             source = refine_source(built, budget.overflow)
             if budget.overflow:
                 # Matches past the per-file, per-rule cap were never built; count them.

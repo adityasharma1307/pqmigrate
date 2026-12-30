@@ -23,6 +23,87 @@ rsa.generate_private_key(key_size=2048, public_exponent=65537)
 """
 
 
+class CrossFileDetectionTests(unittest.TestCase):
+    def test_java_qualified_constant_resolves_across_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "OtherClass.java").write_text(
+                'class OtherClass { static final String ALGORITHM = "RSA"; }\n',
+                encoding="utf-8",
+            )
+            (root / "Use.java").write_text(
+                "import java.security.KeyPairGenerator;\n"
+                "class Use { Object k() throws Exception {\n"
+                "  return KeyPairGenerator.getInstance(OtherClass.ALGORITHM); } }\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.path) for item in found],
+                [("source.rsa.key", "Use.java")],
+            )
+
+    def test_go_parameter_type_does_not_hide_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "sig.go").write_text(
+                "package main\n"
+                'import "crypto/ed25519"\n'
+                "func check(pub ed25519.PublicKey, msg, sig []byte) {\n"
+                "    ed25519.Verify(pub, msg, sig)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.line) for item in found],
+                [("source.ed25519", 4)],
+            )
+
+    def test_go_local_assignment_hides_import(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "local.go").write_text(
+                "package main\n"
+                'import "crypto/rsa"\n'
+                "type wrapper struct{}\n"
+                "func make() {\n"
+                "    rsa := wrapper{}\n"
+                "    rsa.GenerateKey(nil, 2048)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(scan(root), [])
+
+    def test_c_macro_definition_is_reported_when_unused_here(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "dh.h").write_text(
+                "#include <openssl/dh.h>\n#define NEW_DH() DH_new()\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.path) for item in found],
+                [("source.dh", "dh.h")],
+            )
+
+    def test_c_project_header_reaches_openssl(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "crypto.h").write_text("#include <openssl/rsa.h>\n", encoding="utf-8")
+            (root / "app.c").write_text(
+                '#include "crypto.h"\n'
+                "int make(void) { return RSA_generate_key_ex(0, 2048, 0, 0); }\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.path) for item in found],
+                [("source.rsa.key", "app.c")],
+            )
+
+
 class ScanTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
