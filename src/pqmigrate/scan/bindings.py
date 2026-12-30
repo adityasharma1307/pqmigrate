@@ -275,10 +275,67 @@ def _go_package_name(module: str) -> str:
     return last
 
 
-def go_bindings(tokens: list[Token]) -> dict[str, str]:
+def _go_param_names(tokens: list[Token], start: int, end: int) -> set[str]:
+    names: set[str] = set()
+    index = start
+    while index < end:
+        if (
+            tokens[index].kind == "name"
+            and index + 1 < end
+            and (tokens[index + 1].kind == "name" or tokens[index + 1].text in {"*", "[", "."})
+        ):
+            names.add(tokens[index].text)
+        index += 1
+    return names
+
+
+def _go_matching(tokens: list[Token], start: int, opener: str, closer: str) -> int:
+    depth = 0
+    for index in range(start, len(tokens)):
+        if tokens[index].text == opener:
+            depth += 1
+        elif tokens[index].text == closer:
+            depth -= 1
+            if not depth:
+                return index
+    return len(tokens) - 1
+
+
+class GoBindings:
+    """Import aliases, with parameter shadowing limited to the enclosing function."""
+
+    def __init__(
+        self,
+        imports: dict[str, str],
+        package_shadow: set[str],
+        functions: list[tuple[int, int, set[str]]],
+    ) -> None:
+        self.imports = imports
+        self.package_shadow = package_shadow
+        self.functions = functions
+
+    def resolve(self, name: str, index: int) -> str | None:
+        if name in self.package_shadow or name not in self.imports:
+            return None
+        for start, end, params in self.functions:
+            if start <= index <= end and name in params:
+                return None
+        return self.imports[name]
+
+    def get(self, name: str) -> str | None:
+        return self.resolve(name, -1)
+
+
+def go_bindings(tokens: list[Token]) -> GoBindings:
     names: dict[str, str] = {}
-    shadowed: set[str] = set()
+    package_shadow: set[str] = set()
+    functions: list[tuple[int, int, set[str]]] = []
+    depth = 0
     for i, token in enumerate(tokens[:-1]):
+        if token.text == "{":
+            depth += 1
+        elif token.text == "}":
+            depth = max(depth - 1, 0)
         if token.text == "import":
             index = i + 1
             grouped = tokens[index].text == "("
@@ -295,19 +352,31 @@ def go_bindings(tokens: list[Token]) -> dict[str, str]:
                 index += 1
                 if not grouped:
                     break
-        elif token.kind == "name" and tokens[i + 1].text == ":=":
-            shadowed.add(token.text)
-        elif token.text in {"var", "const", "type", "func"} and tokens[i + 1].kind == "name":
-            shadowed.add(tokens[i + 1].text)
-        elif (
-            i
-            and token.kind == "name"
-            and tokens[i - 1].text in {"(", ","}
-            and (tokens[i + 1].kind == "name" or tokens[i + 1].text in {"*", "["})
-        ):
-            # A parameter or receiver such as (rsa *wrapper) can hide an import.
-            shadowed.add(token.text)
-    return {name: target for name, target in names.items() if name not in shadowed}
+        elif token.text == "func":
+            cursor = i + 1
+            params: set[str] = set()
+            if cursor < len(tokens) and tokens[cursor].text == "(":
+                close = _go_matching(tokens, cursor, "(", ")")
+                params |= _go_param_names(tokens, cursor + 1, close)
+                cursor = close + 1
+            if cursor < len(tokens) and tokens[cursor].kind == "name":
+                if depth == 0:
+                    package_shadow.add(tokens[cursor].text)
+                cursor += 1
+            if cursor < len(tokens) and tokens[cursor].text == "(":
+                close = _go_matching(tokens, cursor, "(", ")")
+                params |= _go_param_names(tokens, cursor + 1, close)
+                cursor = close + 1
+            while cursor < len(tokens) and tokens[cursor].text not in {"{", ";"}:
+                cursor += 1
+            if cursor < len(tokens) and tokens[cursor].text == "{":
+                end = _go_matching(tokens, cursor, "{", "}")
+                functions.append((cursor, end, params))
+        elif depth == 0 and token.text in {"var", "const", "type"} and tokens[i + 1].kind == "name":
+            package_shadow.add(tokens[i + 1].text)
+        elif depth == 0 and token.kind == "name" and tokens[i + 1].text == ":=":
+            package_shadow.add(token.text)
+    return GoBindings(names, package_shadow, functions)
 
 
 def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[str, str]:
@@ -320,6 +389,16 @@ def java_bindings(tokens: list[Token], symbols: dict[str, list[Match]]) -> dict[
         if token.text != "import":
             continue
         start = i + 1
+        if start < len(tokens) and tokens[start].text == "module":
+            module, end = dotted(tokens, start + 1)
+            if module in {"java.base", "java.se"}:
+                for candidate in classes:
+                    parent, name = candidate.rsplit(".", 1)
+                    if parent.startswith(
+                        ("java.security", "javax.crypto", "javax.net.ssl", "javax.security")
+                    ):
+                        _bind(names, name, candidate)
+            continue
         static = tokens[start].text == "static"
         start += static
         if start >= len(tokens) or tokens[start].kind != "name":

@@ -133,8 +133,10 @@ are Lane 1 (forge later).
   signature or key-generation call whose algorithm cannot be resolved is reported
   as unresolved and needs review.
 - Rust (`use` of a known crypto crate) and C and C++ (files that include a
-  crypto header, or that use OpenSSL-style types such as `EVP_PKEY` or `SSL_CTX`
-  through a project wrapper). These two are token-level matchers. Covers common
+  crypto header, use OpenSSL-style types such as `EVP_PKEY` or `SSL_CTX`, or
+  include a project header that reaches those). These two are token-level
+  matchers. Simple `#define` wrappers around a crypto call are followed at the
+  use site. Covers common
   library APIs such as JCA/JCE, BouncyCastle, jjwt, Nimbus, Spring JWT
   algorithms, Go `crypto/*` and `crypto/tls` groups, golang-jwt, go-jose, ring,
   aws-lc-rs, rustls, dalek crates, jsonwebtoken, OpenSSL, wolfSSL, mbedTLS,
@@ -267,9 +269,11 @@ Known gaps:
 - Indirect use is missed. A name looked up in a dictionary and loaded later is not
   found. Constants are resolved only inside one file.
 - Rust `use crate::*` is not followed.
-- Rust and C/C++ matching is by token. C and C++ files that neither include a
-  crypto header nor mention a crypto type such as `EVP_PKEY` are not looked at.
-  A TLS group list passed as a variable is reported as unresolved.
+- Rust and C/C++ matching is by token. C and C++ files that do not include a
+  crypto header, a project header that reaches one, or a crypto type such as
+  `EVP_PKEY` are not looked at. Include following stays inside the scan root.
+  A TLS group list passed as a variable is reported as unresolved. A macro
+  defined in another file is not expanded.
 - ML-KEM `encapsulate` and `decapsulate` are not reported separately from key
   generation.
 - Static key and certificate files under `tests` or `fixtures` folders below the

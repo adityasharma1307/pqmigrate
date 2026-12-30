@@ -12,7 +12,10 @@
     python: [cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key, Crypto.PublicKey.RSA.generate]
     javascript:
       - {symbols: [node.crypto.generateKeyPair, node.crypto.generateKeyPairSync], argument: '(?:rsa|rsa-pss)'}
-    go: [crypto/rsa.GenerateKey, crypto/rsa.GenerateMultiPrimeKey]
+    go:
+      - crypto/rsa.GenerateKey
+      - crypto/rsa.GenerateMultiPrimeKey
+      - {symbols: [github.com/golang-jwt/jwt.ParseRSAPrivateKeyFromPEM, github.com/golang-jwt/jwt.ParseRSAPublicKeyFromPEM, github.com/golang-jwt/jwt/v4.ParseRSAPrivateKeyFromPEM, github.com/golang-jwt/jwt/v4.ParseRSAPublicKeyFromPEM, github.com/golang-jwt/jwt/v5.ParseRSAPrivateKeyFromPEM, github.com/golang-jwt/jwt/v5.ParseRSAPublicKeyFromPEM]}
     java:
       - {symbols: [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:RSA|RSASSA-PSS)'}
       - {symbols: [org.bouncycastle.crypto.generators.RSAKeyPairGenerator], member: true}
@@ -54,7 +57,8 @@
       - crypto/rsa.VerifyPKCS1v15
       - crypto/rsa.SignPSS
       - crypto/rsa.VerifyPSS
-      - {symbols: [github.com/golang-jwt/jwt.SigningMethodRS256, github.com/golang-jwt/jwt.SigningMethodRS384, github.com/golang-jwt/jwt.SigningMethodRS512, github.com/golang-jwt/jwt.SigningMethodPS256, github.com/golang-jwt/jwt.SigningMethodPS384, github.com/golang-jwt/jwt.SigningMethodPS512, github.com/golang-jwt/jwt/v4.SigningMethodRS256, github.com/golang-jwt/jwt/v4.SigningMethodRS384, github.com/golang-jwt/jwt/v4.SigningMethodRS512, github.com/golang-jwt/jwt/v5.SigningMethodRS256, github.com/golang-jwt/jwt/v5.SigningMethodRS384, github.com/golang-jwt/jwt/v5.SigningMethodRS512, github.com/golang-jwt/jwt/v5.SigningMethodPS256, github.com/golang-jwt/jwt/v5.SigningMethodPS384, github.com/golang-jwt/jwt/v5.SigningMethodPS512, github.com/dgrijalva/jwt-go.SigningMethodRS256, github.com/go-jose/go-jose/v3.RS256, github.com/go-jose/go-jose/v3.RS384, github.com/go-jose/go-jose/v3.RS512, github.com/go-jose/go-jose/v4.RS256, github.com/go-jose/go-jose/v4.RS384, github.com/go-jose/go-jose/v4.RS512, gopkg.in/go-jose/go-jose.v2.RS256, gopkg.in/square/go-jose.v2.RS256], member: true}
+      - {symbols: [github.com/golang-jwt/jwt.SigningMethodRS256, github.com/golang-jwt/jwt.SigningMethodRS384, github.com/golang-jwt/jwt.SigningMethodRS512, github.com/golang-jwt/jwt.SigningMethodPS256, github.com/golang-jwt/jwt.SigningMethodPS384, github.com/golang-jwt/jwt.SigningMethodPS512, github.com/golang-jwt/jwt/v4.SigningMethodRS256, github.com/golang-jwt/jwt/v4.SigningMethodRS384, github.com/golang-jwt/jwt/v4.SigningMethodRS512, github.com/golang-jwt/jwt/v5.SigningMethodRS256, github.com/golang-jwt/jwt/v5.SigningMethodRS384, github.com/golang-jwt/jwt/v5.SigningMethodRS512, github.com/golang-jwt/jwt/v5.SigningMethodPS256, github.com/golang-jwt/jwt/v5.SigningMethodPS384, github.com/golang-jwt/jwt/v5.SigningMethodPS512, github.com/dgrijalva/jwt-go.SigningMethodRS256, github.com/go-jose/go-jose/v3.RS256, github.com/go-jose/go-jose/v3.RS384, github.com/go-jose/go-jose/v3.RS512, github.com/go-jose/go-jose/v3.PS256, github.com/go-jose/go-jose/v3.PS384, github.com/go-jose/go-jose/v3.PS512, github.com/go-jose/go-jose/v4.RS256, github.com/go-jose/go-jose/v4.RS384, github.com/go-jose/go-jose/v4.RS512, github.com/go-jose/go-jose/v4.PS256, github.com/go-jose/go-jose/v4.PS384, github.com/go-jose/go-jose/v4.PS512, gopkg.in/go-jose/go-jose.v2.RS256, gopkg.in/go-jose/go-jose.v2.PS256, gopkg.in/square/go-jose.v2.RS256, gopkg.in/square/go-jose.v2.PS256], member: true}
+      - {symbols: [github.com/golang-jwt/jwt.GetSigningMethod, github.com/golang-jwt/jwt/v4.GetSigningMethod, github.com/golang-jwt/jwt/v5.GetSigningMethod, github.com/dgrijalva/jwt-go.GetSigningMethod], argument: '(?i:RS(?:256|384|512)|PS(?:256|384|512))'}
     java:
       - {symbols: &java_signature [java.security.Signature.getInstance], argument: '(?i:(?:MD[25]|SHA(?:1|224|256|384|512|512/224|512/256)|SHA3-(?:224|256|384|512))withRSA|RSASSA-PSS)'}
       - {symbols: [io.jsonwebtoken.SignatureAlgorithm.RS256, io.jsonwebtoken.SignatureAlgorithm.RS384, io.jsonwebtoken.SignatureAlgorithm.RS512, io.jsonwebtoken.SignatureAlgorithm.PS256, io.jsonwebtoken.SignatureAlgorithm.PS384, io.jsonwebtoken.SignatureAlgorithm.PS512, io.jsonwebtoken.Jwts.SIG.RS256, com.nimbusds.jose.JWSAlgorithm.RS256, com.nimbusds.jose.JWSAlgorithm.RS384, com.nimbusds.jose.JWSAlgorithm.RS512, com.nimbusds.jose.JWSAlgorithm.PS256, com.nimbusds.jose.JWSAlgorithm.PS384, com.nimbusds.jose.JWSAlgorithm.PS512, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS256, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS384, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS512, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.PS256, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.PS384, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.PS512], member: true}
@@ -84,7 +88,13 @@
       - {symbols: [cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15], within: '(?:encrypt|decrypt)'}
     javascript:
       - {symbols: *webcrypto, argument: '(?i:RSA-OAEP)'}
-    go: [crypto/rsa.EncryptOAEP, crypto/rsa.DecryptOAEP, crypto/rsa.EncryptPKCS1v15, crypto/rsa.DecryptPKCS1v15, crypto/rsa.DecryptPKCS1v15SessionKey]
+    go:
+      - crypto/rsa.EncryptOAEP
+      - crypto/rsa.DecryptOAEP
+      - crypto/rsa.EncryptPKCS1v15
+      - crypto/rsa.DecryptPKCS1v15
+      - crypto/rsa.DecryptPKCS1v15SessionKey
+      - {symbols: [github.com/go-jose/go-jose/v3.RSA1_5, github.com/go-jose/go-jose/v3.RSA_OAEP, github.com/go-jose/go-jose/v3.RSA_OAEP_256, github.com/go-jose/go-jose/v4.RSA1_5, github.com/go-jose/go-jose/v4.RSA_OAEP, github.com/go-jose/go-jose/v4.RSA_OAEP_256, gopkg.in/go-jose/go-jose.v2.RSA_OAEP, gopkg.in/square/go-jose.v2.RSA_OAEP], member: true}
     java:
       - {symbols: [javax.crypto.Cipher.getInstance], argument: '(?i:RSA(?:/(?:ECB|NONE)/(?:NoPadding|PKCS1Padding|OAEPPadding|OAEPWithSHA-(?:1|224|256|384|512)AndMGF1Padding))?)'}
 - id: source.ec.key
@@ -94,7 +104,7 @@
   matches:
     rust: [openssl::ec::EcKey::generate, openssl::ec::EcKey::from_curve_name, p256::SecretKey::random, p384::SecretKey::random, k256::SecretKey::random]
     c:
-      - {symbols: [EC_KEY_new_by_curve_name, EC_KEY_generate_key, EVP_EC_gen, wc_ecc_make_key]}
+      - {symbols: [EC_KEY_new_by_curve_name, EC_KEY_generate_key, EVP_EC_gen, wc_ecc_make_key, secp256k1_ec_pubkey_create, secp256k1_keypair_create]}
       - {symbols: [EVP_PKEY_CTX_new_id], argument: EVP_PKEY_EC}
       - {symbols: [{name: EVP_PKEY_CTX_new_from_name, argument_index: 1}, {name: EVP_PKEY_Q_keygen, argument_index: 2}], argument: '(?i:EC)'}
     python: [cryptography.hazmat.primitives.asymmetric.ec.generate_private_key, cryptography.hazmat.primitives.asymmetric.ec.derive_private_key, Crypto.PublicKey.ECC.generate]
@@ -123,8 +133,8 @@
       - k256::ecdsa::SigningKey::generate
       - k256::ecdsa::SigningKey::from_bytes
       - k256::ecdsa::SigningKey::from_slice
-      - {symbols: [ring::signature::ECDSA_P256_SHA256_ASN1, ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING, ring::signature::ECDSA_P384_SHA384_ASN1, ring::signature::ECDSA_P384_SHA384_ASN1_SIGNING, aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1, aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1_SIGNING, aws_lc_rs::signature::ECDSA_P384_SHA384_ASN1, aws_lc_rs::signature::ECDSA_P384_SHA384_ASN1_SIGNING, jsonwebtoken::Algorithm::ES256, jsonwebtoken::Algorithm::ES384], member: true}
-    c: [ECDSA_sign, ECDSA_verify, ECDSA_do_sign, ECDSA_do_verify, wc_ecc_sign_hash, wc_ecc_verify_hash, mbedtls_ecdsa_genkey, mbedtls_ecdsa_sign, mbedtls_ecdsa_write_signature, mbedtls_ecdsa_read_signature]
+      - {symbols: [ring::signature::ECDSA_P256_SHA256_ASN1, ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING, ring::signature::ECDSA_P256_SHA256_FIXED, ring::signature::ECDSA_P256_SHA256_FIXED_SIGNING, ring::signature::ECDSA_P384_SHA384_ASN1, ring::signature::ECDSA_P384_SHA384_ASN1_SIGNING, ring::signature::ECDSA_P384_SHA384_FIXED, ring::signature::ECDSA_P384_SHA384_FIXED_SIGNING, aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1, aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1_SIGNING, aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED, aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED_SIGNING, aws_lc_rs::signature::ECDSA_P384_SHA384_ASN1, aws_lc_rs::signature::ECDSA_P384_SHA384_ASN1_SIGNING, aws_lc_rs::signature::ECDSA_P384_SHA384_FIXED, aws_lc_rs::signature::ECDSA_P384_SHA384_FIXED_SIGNING, jsonwebtoken::Algorithm::ES256, jsonwebtoken::Algorithm::ES384], member: true}
+    c: [ECDSA_sign, ECDSA_verify, ECDSA_do_sign, ECDSA_do_verify, wc_ecc_sign_hash, wc_ecc_verify_hash, mbedtls_ecdsa_genkey, mbedtls_ecdsa_sign, mbedtls_ecdsa_write_signature, mbedtls_ecdsa_read_signature, secp256k1_ecdsa_sign, secp256k1_ecdsa_verify, secp256k1_ecdsa_sign_recoverable]
     python: [cryptography.hazmat.primitives.asymmetric.ec.ECDSA, ecdsa.SigningKey.generate, ecdsa.VerifyingKey.from_string]
     javascript:
       - {symbols: *webcrypto, argument: '(?i:ECDSA)'}
@@ -135,6 +145,8 @@
       - crypto/ecdsa.Verify
       - crypto/ecdsa.VerifyASN1
       - {symbols: [github.com/golang-jwt/jwt.SigningMethodES256, github.com/golang-jwt/jwt.SigningMethodES384, github.com/golang-jwt/jwt.SigningMethodES512, github.com/golang-jwt/jwt/v4.SigningMethodES256, github.com/golang-jwt/jwt/v4.SigningMethodES384, github.com/golang-jwt/jwt/v4.SigningMethodES512, github.com/golang-jwt/jwt/v5.SigningMethodES256, github.com/golang-jwt/jwt/v5.SigningMethodES384, github.com/golang-jwt/jwt/v5.SigningMethodES512, github.com/go-jose/go-jose/v3.ES256, github.com/go-jose/go-jose/v3.ES384, github.com/go-jose/go-jose/v3.ES512, github.com/go-jose/go-jose/v4.ES256, github.com/go-jose/go-jose/v4.ES384, github.com/go-jose/go-jose/v4.ES512], member: true}
+      - {symbols: [github.com/golang-jwt/jwt.GetSigningMethod, github.com/golang-jwt/jwt/v4.GetSigningMethod, github.com/golang-jwt/jwt/v5.GetSigningMethod], argument: '(?i:ES(?:256|384|512))'}
+      - {symbols: [github.com/golang-jwt/jwt.ParseECPrivateKeyFromPEM, github.com/golang-jwt/jwt.ParseECPublicKeyFromPEM, github.com/golang-jwt/jwt/v4.ParseECPrivateKeyFromPEM, github.com/golang-jwt/jwt/v4.ParseECPublicKeyFromPEM, github.com/golang-jwt/jwt/v5.ParseECPrivateKeyFromPEM, github.com/golang-jwt/jwt/v5.ParseECPublicKeyFromPEM]}
     java:
       - {symbols: *java_signature, argument: '(?i:(?:NONE|SHA(?:1|224|256|384|512)|SHA3-(?:224|256|384|512))withECDSA(?:inP1363Format)?)'}
       - {symbols: [io.jsonwebtoken.SignatureAlgorithm.ES256, io.jsonwebtoken.SignatureAlgorithm.ES384, io.jsonwebtoken.SignatureAlgorithm.ES512, com.nimbusds.jose.JWSAlgorithm.ES256, com.nimbusds.jose.JWSAlgorithm.ES384, com.nimbusds.jose.JWSAlgorithm.ES512, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.ES256, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.ES384, org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.ES512], member: true}
@@ -157,7 +169,7 @@
       - crypto/ecdh.P256
       - crypto/ecdh.P384
       - crypto/ecdh.P521
-      - {symbols: [crypto/tls.CurveP256, crypto/tls.CurveP384, crypto/tls.CurveP521], member: true}
+      - {symbols: [crypto/tls.CurveP256, crypto/tls.CurveP384, crypto/tls.CurveP521, github.com/go-jose/go-jose/v3.ECDH_ES, github.com/go-jose/go-jose/v3.ECDH_ES_A128KW, github.com/go-jose/go-jose/v3.ECDH_ES_A192KW, github.com/go-jose/go-jose/v3.ECDH_ES_A256KW, github.com/go-jose/go-jose/v4.ECDH_ES, github.com/go-jose/go-jose/v4.ECDH_ES_A128KW, github.com/go-jose/go-jose/v4.ECDH_ES_A192KW, github.com/go-jose/go-jose/v4.ECDH_ES_A256KW], member: true}
     java:
       - {symbols: &java_agreement [javax.crypto.KeyAgreement.getInstance], argument: '(?i:ECDH)'}
       - {symbols: [org.bouncycastle.crypto.agreement.ECDHBasicAgreement], member: true}
@@ -191,6 +203,8 @@
       - golang.org/x/crypto/ed25519.Sign
       - golang.org/x/crypto/ed25519.Verify
       - {symbols: [github.com/golang-jwt/jwt.SigningMethodEdDSA, github.com/golang-jwt/jwt/v5.SigningMethodEdDSA, github.com/golang-jwt/jwt/v4.SigningMethodEdDSA, github.com/go-jose/go-jose/v3.EdDSA, github.com/go-jose/go-jose/v4.EdDSA], member: true}
+      - {symbols: [github.com/golang-jwt/jwt.GetSigningMethod, github.com/golang-jwt/jwt/v4.GetSigningMethod, github.com/golang-jwt/jwt/v5.GetSigningMethod], argument: '(?i:EdDSA|Ed25519)'}
+      - {symbols: [github.com/golang-jwt/jwt.ParseEdPrivateKeyFromPEM, github.com/golang-jwt/jwt.ParseEdPublicKeyFromPEM, github.com/golang-jwt/jwt/v5.ParseEdPrivateKeyFromPEM, github.com/golang-jwt/jwt/v5.ParseEdPublicKeyFromPEM]}
     java:
       - {symbols: [java.security.Signature.getInstance, java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance], argument: '(?i:Ed25519)'}
       - {symbols: [org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator, org.bouncycastle.crypto.signers.Ed25519Signer], member: true}
@@ -442,6 +456,8 @@
   matches:
     java:
       - {symbols: [java.security.Signature.getInstance], unresolved: true}
+    go:
+      - {symbols: [github.com/golang-jwt/jwt.GetSigningMethod, github.com/golang-jwt/jwt/v4.GetSigningMethod, github.com/golang-jwt/jwt/v5.GetSigningMethod], unresolved: true}
     c:
       - {symbols: [gcry_pk_sign, gcry_pk_verify], unresolved: true}
 - id: source.unresolved.key
@@ -450,6 +466,8 @@
   profile: unresolved-algorithm
   matches:
     java:
-      - {symbols: [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance, javax.crypto.KEM.getInstance], unresolved: true}
+      - {symbols: [java.security.KeyPairGenerator.getInstance, java.security.KeyFactory.getInstance, javax.crypto.KEM.getInstance, java.security.spec.ECGenParameterSpec, org.bouncycastle.crypto.ec.CustomNamedCurves.getByName], unresolved: true}
+    go:
+      - {symbols: [github.com/golang-jwt/jwt.ParsePKCS8PrivateKeyFromPEM, github.com/golang-jwt/jwt/v5.ParsePKCS8PrivateKeyFromPEM], unresolved: true}
     c:
       - {symbols: [EVP_PKEY_CTX_new_from_name, EVP_PKEY_Q_keygen, gcry_pk_genkey], unresolved: true}

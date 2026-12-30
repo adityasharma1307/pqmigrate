@@ -20,6 +20,27 @@ def _spring_default(literal: str) -> str | None:
     return default or None
 
 
+def java_exported_constants(tokens: list[Token]) -> dict[str, str]:
+    """`Class.NAME` string constants declared in one Java file."""
+    found: dict[str, str | None] = {}
+    current = None
+    for index, token in enumerate(tokens[:-3]):
+        if (
+            token.text in {"class", "interface", "record", "enum"}
+            and tokens[index + 1].kind == "name"
+        ):
+            current = tokens[index + 1].text
+        if (
+            current
+            and token.kind == "name"
+            and tokens[index + 1].text == "="
+            and tokens[index + 2].literal
+            and (index == 0 or tokens[index - 1].text not in {".", "("})
+        ):
+            _store(found, f"{current}.{token.text}", tokens[index + 2].literal)
+    return {name: value for name, value in found.items() if value}
+
+
 def java_constants(tokens: list[Token]) -> dict[str, str]:
     """Field and local strings, plus Spring `@Value("${key:DEFAULT}")` defaults."""
     found: dict[str, str | None] = {}

@@ -120,6 +120,12 @@ rust:
             let key = ::rsa::RsaPrivateKey::new(rng, 2048);
         }
       findings: [{rule_id: source.rsa.key, line: 2}]
+    - id: rust-aws-lc-fixed-ecdsa
+      path: src/fixed.rs
+      content: |
+        use aws_lc_rs::signature;
+        fn alg() { let _ = signature::ECDSA_P256_SHA256_FIXED_SIGNING; }
+      findings: [{rule_id: source.ecdsa, line: 2}]
     - id: rust-ring-x25519
       path: src/kx.rs
       content: |
@@ -346,6 +352,27 @@ c:
         #include <openssl/evp.h>
         EVP_PKEY_CTX *ctx() { return EVP_PKEY_CTX_new_from_name(nullptr, "ML-DSA-65", nullptr); }
       findings: [{rule_id: source.ml-dsa, line: 2, quantum_status: pq_safe}]
+    - id: c-secp256k1-ecdsa-sign
+      path: key.c
+      content: |
+        #include <secp256k1.h>
+        int sign(secp256k1_context *ctx, void *sig, const unsigned char *msg, const unsigned char *key) {
+            return secp256k1_ecdsa_sign(ctx, sig, msg, key, 0, 0);
+        }
+      findings: [{rule_id: source.ecdsa, line: 3}]
+    - id: c-global-qualifier-dh
+      path: dh.c
+      content: |
+        #include <openssl/dh.h>
+        DH *make(void) { return ::DH_new(); }
+      findings: [{rule_id: source.dh, line: 2}]
+    - id: c-macro-wrapped-rsa
+      path: mac.c
+      content: |
+        #include <openssl/rsa.h>
+        #define MAKE_RSA(k, bits, e, cb) RSA_generate_key_ex(k, bits, e, cb)
+        int make(RSA *k, BIGNUM *e) { return MAKE_RSA(k, 2048, e, 0); }
+      findings: [{rule_id: source.rsa.key, line: 3}]
     - id: c-wrapper-header-ec-key
       path: tls.c
       content: |

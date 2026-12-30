@@ -23,6 +23,42 @@ rsa.generate_private_key(key_size=2048, public_exponent=65537)
 """
 
 
+class CrossFileDetectionTests(unittest.TestCase):
+    def test_java_qualified_constant_resolves_across_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "OtherClass.java").write_text(
+                'class OtherClass { static final String ALGORITHM = "RSA"; }\n',
+                encoding="utf-8",
+            )
+            (root / "Use.java").write_text(
+                "import java.security.KeyPairGenerator;\n"
+                "class Use { Object k() throws Exception {\n"
+                "  return KeyPairGenerator.getInstance(OtherClass.ALGORITHM); } }\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.path) for item in found],
+                [("source.rsa.key", "Use.java")],
+            )
+
+    def test_c_project_header_reaches_openssl(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "crypto.h").write_text("#include <openssl/rsa.h>\n", encoding="utf-8")
+            (root / "app.c").write_text(
+                '#include "crypto.h"\n'
+                "int make(void) { return RSA_generate_key_ex(0, 2048, 0, 0); }\n",
+                encoding="utf-8",
+            )
+            found = scan(root)
+            self.assertEqual(
+                [(item.rule_id, item.location.path) for item in found],
+                [("source.rsa.key", "app.c")],
+            )
+
+
 class ScanTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

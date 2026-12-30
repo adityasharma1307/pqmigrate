@@ -55,6 +55,7 @@ _C_HEADERS = (
     "gcrypt.h",
     "cryptopp/",
     "crypto++/",
+    "secp256k1",
 )
 # Application code often includes a project wrapper rather than openssl/*.h.
 # These type names are evidence the file is using a crypto library.
@@ -130,6 +131,105 @@ def _crypto_header(tokens: list[Token]) -> bool:
     return any(token.kind == "name" and token.text in _C_CRYPTO_TYPES for token in tokens)
 
 
+def _c_includes(tokens: list[Token]) -> list[str]:
+    names: list[str] = []
+    macros: dict[str, str] = {}
+    for i, token in enumerate(tokens[:-2]):
+        if token.text != "#":
+            continue
+        directive = tokens[i + 1].text
+        if directive == "define" and tokens[i + 2].kind == "name":
+            if (defined := _header_name(tokens, i + 3)) is not None:
+                macros[tokens[i + 2].text] = defined
+        elif directive == "include":
+            name = _header_name(tokens, i + 2)
+            if name is None and tokens[i + 2].kind == "name":
+                name = macros.get(tokens[i + 2].text)
+            if name:
+                names.append(name.replace("\\", "/"))
+    return names
+
+
+def _c_define_lines(tokens: list[Token]) -> set[int]:
+    lines: set[int] = set()
+    for i, token in enumerate(tokens[:-1]):
+        if token.text == "#" and tokens[i + 1].text == "define":
+            lines.add(token.line)
+    return lines
+
+
+def _c_macros(
+    tokens: list[Token], matches: dict[str, list[Match]]
+) -> dict[str, tuple[str, str | None]]:
+    """Map a simple function-like or object macro to a crypto call in its body."""
+    found: dict[str, tuple[str, str | None]] = {}
+    known = set(matches)
+    index = 0
+    while index < len(tokens) - 2:
+        if tokens[index].text != "#" or tokens[index + 1].text != "define":
+            index += 1
+            continue
+        if tokens[index + 2].kind != "name":
+            index += 1
+            continue
+        name = tokens[index + 2].text
+        line = tokens[index].line
+        cursor = index + 3
+        body: list[Token] = []
+        while cursor < len(tokens) and tokens[cursor].line == line:
+            body.append(tokens[cursor])
+            cursor += 1
+        target = None
+        argument = None
+        for i, token in enumerate(body):
+            if token.kind == "name" and token.text in known:
+                target = token.text
+                for later in body[i + 1 :]:
+                    if later.literal:
+                        argument = later.literal
+                        break
+                break
+        if target:
+            found[name] = (target, argument)
+        index = cursor
+    return found
+
+
+def c_include_scope(files: dict[str, bytes]) -> set[str]:
+    """C/C++ paths that include a crypto library, directly or through a project header."""
+    parsed: dict[str, tuple[list[Token], list[str]]] = {}
+    reaching: set[str] = set()
+    for path, data in files.items():
+        if b"\0" in data:
+            continue
+        try:
+            tokens = tokenize(data.decode("utf-8-sig"), "c")
+        except (UnicodeError, SourceSkipped):
+            continue
+        includes = _c_includes(tokens)
+        parsed[path] = (tokens, includes)
+        if _crypto_header(tokens):
+            reaching.add(path)
+    changed = True
+    while changed:
+        changed = False
+        bases = {path.rsplit("/", 1)[-1]: path for path in reaching}
+        suffixes = tuple(reaching)
+        for path, (_tokens, includes) in parsed.items():
+            if path in reaching:
+                continue
+            for name in includes:
+                if (
+                    name.startswith(_C_HEADERS)
+                    or name in bases
+                    or any(item == name or item.endswith("/" + name) for item in suffixes)
+                ):
+                    reaching.add(path)
+                    changed = True
+                    break
+    return reaching
+
+
 def _skip_arguments(tokens: list[Token], index: int, count: int) -> int:
     if not count:
         return index
@@ -159,6 +259,17 @@ def _literal_argument(
         return None
     token = tokens[index]
     constants = constants or {}
+    if (
+        language == "java"
+        and token.kind == "name"
+        and index + 3 < len(tokens)
+        and tokens[index + 1].text == "."
+        and tokens[index + 2].kind == "name"
+        and tokens[index + 3].text in {",", ")"}
+    ):
+        value = constants.get(f"{token.text}.{tokens[index + 2].text}")
+        if value:
+            return canonical_algorithm(value)
     if tokens[index + 1].text in {",", ")"}:
         value = None
         if language == "c" and token.kind == "name" and len(token.text) <= 128:
@@ -383,7 +494,14 @@ def _skip_generics(tokens: list[Token], index: int) -> int:
 
 
 def _token_findings(
-    text: str, language: str, path: str, matches: dict[str, list[Match]], budget: FindingBudget
+    text: str,
+    language: str,
+    path: str,
+    matches: dict[str, list[Match]],
+    budget: FindingBudget,
+    *,
+    c_in_scope: bool = False,
+    java_globals: dict[str, str] | None = None,
 ) -> Iterator[Finding]:
     tokens = tokenize(text, language)
     if language == "rust":
@@ -393,7 +511,7 @@ def _token_findings(
         scopes, aliases = javascript_bindings(tokens), {}
     else:
         scopes = None
-        if language == "c" and not _crypto_header(tokens):
+        if language == "c" and not c_in_scope and not _crypto_header(tokens):
             return
         aliases = (
             go_bindings(tokens)
@@ -403,9 +521,15 @@ def _token_findings(
             else {}
         )
     constants = constants_for(tokens, language)
+    if language == "java" and java_globals:
+        constants = {**java_globals, **constants}
+    macros = _c_macros(tokens, matches) if language == "c" else {}
+    define_lines = _c_define_lines(tokens) if language == "c" else set()
 
     for index, token in enumerate(tokens):
         if token.kind != "name" or (index and tokens[index - 1].text in {".", "import", "static"}):
+            continue
+        if language == "c" and token.line in define_lines:
             continue
         if language == "c" and index:
             before = tokens[index - 1]
@@ -413,10 +537,29 @@ def _token_findings(
                 continue  # a declaration: `int RSA_sign(...)`
             if before.text == ">" and index > 1 and tokens[index - 2].text == "-":
                 continue  # member access through a pointer: `ops->RSA_sign(...)`
-            if before.text == ":" and index > 1 and tokens[index - 2].text == ":":
-                continue  # continuation of a C++ path: CryptoPP::RSA
-        resolve = aliases.get if scopes is None else scopes[index].resolve
+            if (
+                before.text == ":"
+                and index > 2
+                and tokens[index - 2].text == ":"
+                and tokens[index - 3].kind == "name"
+                and tokens[index - 3].text not in _C_CALL_AFTER
+            ):
+                continue  # continuation of a C++ path: CryptoPP::RSA; keep ::DH_new()
+        if language == "go":
+
+            def resolve(name: str, at: int = index) -> str | None:
+                return aliases.resolve(name, at)
+
+        else:
+            resolve = aliases.get if scopes is None else scopes[index].resolve
         symbol, end = _resolved(tokens, index, language, resolve)
+        if language == "c" and token.text in macros:
+            symbol = macros[token.text][0]
+            end = index + 1
+            if end < len(tokens) and tokens[end].text == "(":
+                pass
+            elif symbol not in matches:
+                continue
         if language == "c":
             cxx, cxx_end = _cxx_path(tokens, index)
             if cxx in matches:
@@ -441,6 +584,8 @@ def _token_findings(
                 else:
                     if position not in arguments:
                         arguments[position] = _literal_argument(tokens, first, language, constants)
+                        if arguments[position] is None and token.text in macros:
+                            arguments[position] = macros[token.text][1]
                     argument = arguments[position]
                 if argument is None or (
                     not match.list_argument and match.argument.fullmatch(argument) is None
@@ -484,6 +629,9 @@ def detect_source(
     rules: RuleTable,
     hints: dict[str, re.Pattern[bytes]],
     budget: FindingBudget | None = None,
+    *,
+    c_in_scope: bool = False,
+    java_globals: dict[str, str] | None = None,
 ) -> Iterator[Finding]:
     """Source findings in one file. With a BUDGET, matches past its per-rule cap are only
     recorded in budget.overflow; without one, every match is built."""
@@ -536,4 +684,12 @@ def detect_source(
                     confidence="medium" if call.inferred else "high",
                 )
     else:
-        yield from _token_findings(text, language, path, matches, budget)
+        yield from _token_findings(
+            text,
+            language,
+            path,
+            matches,
+            budget,
+            c_in_scope=c_in_scope,
+            java_globals=java_globals,
+        )
